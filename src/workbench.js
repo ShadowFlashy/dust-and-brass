@@ -1,8 +1,8 @@
 import * as T from 'three'
-import {group,box,rod,card,batch,rounded,shape} from './art.js'
+import {group,box,card,batch,rounded,shape} from './art.js'
 import {timber,metal} from './surfaces.js'
-import {bright,umber,nickel,deep} from './prop-finishes.js'
-import {turn,screw} from './contours.js'
+import {bright,umber} from './prop-finishes.js'
+import {screw} from './contours.js'
 
 // Draw the rubbed leather, maker's stamp and stitches once. The same map
 // gives the seams a shallow relief when the player leans over the bench.
@@ -66,9 +66,6 @@ function benchMat(frame){
     ink.translate(-1,-3)
   }
   ink.restore()
-  ink.filter='blur(8px)'
-  ink.fillStyle='#160b07c7'
-  ink.fillRect(233,835,294,95)
   const map=new T.CanvasTexture(c)
   map.colorSpace=T.SRGBColorSpace
   map.anisotropy=4
@@ -77,19 +74,6 @@ function benchMat(frame){
   rounded(frame,0x391e14,-.335,.9106,-.521,1.086,.0052,.726,.0022)
   shape(frame,new T.PlaneGeometry(1.08,.72),hide,-.335,.9134,-.521).rotation.x=-Math.PI/2
   for(const x of [-.85,.18])for(const z of [-.856,-.186])screw(frame,x,.914,z,.006,'y',x+z,bright)
-}
-
-function cartridgeBlock(frame){
-  // The six rounds sit in brass-lined wells in an oak block.
-  rounded(frame,timber(0xc69b6b),-.608,.924,-.267,.2,.022,.062,.004)
-  for(const z of [-.292,-.242])box(frame,umber,-.608,.935,z,.188,.001,.002)
-  for(let i=0;i<6;i++){
-    const x=-.68+i*.029,z=-.267
-    rod(frame,umber,x,.935,z,.0118,.002,'y',24)
-    rod(frame,deep,x,.936,z,.0101,.001,'y',24)
-    turn(frame,bright,x,.931,z,'y',[[0,.009],[.025,.009],[.026,.008],[.029,.008],[.03,.007]],20)
-    turn(frame,nickel,x,.961,z,'y',[[0,.007],[.005,.007],[.009,.006],[.012,.003],[.012,0]],20)
-  }
 }
 
 // A low bench in front of the player. A fresh squeeze by a grip picks it up.
@@ -103,7 +87,6 @@ export function workbench(world,models,mount){
   for(let i=0;i<6;i++)box(frame,timber(i%2?0xe6b184:0xdbaa82),-.355,.878,-.214-i*.134,1.21,.06,.132)
   box(frame,timber(0x936340),-.355,.8,-.211,1.17,.102,.056)
   benchMat(frame)
-  cartridgeBlock(frame)
   // Bake a soft contact shadow into a small transparent plane per resting prop.
   function shadow(stand,mode){
     const rifle=mode===3
@@ -148,10 +131,10 @@ export function workbench(world,models,mount){
     display.position.z=-.048
     if(mode===3)display.rotation.y=Math.PI/2
     stand.add(display)
-    const labelZ=mode===3?.123:.116
-    rounded(frame,umber,x,.9158,z+labelZ,.255,.0048,.052,.002)
-    for(const side of [-1,1])screw(frame,x+side*.115,.919,z+labelZ,.004,'y',side*.43,bright)
-    const label=card(stand,0,.9185-stand.position.y,labelZ,.251,.049,(ctx,w,h)=>{
+    const labelZ=mode===3?.105:.116,labelX=mode===3?-.365:x
+    rounded(frame,umber,labelX,.9158,z+labelZ,.255,.0048,.052,.002)
+    for(const side of [-1,1])screw(frame,labelX+side*.115,.919,z+labelZ,.004,'y',side*.43,bright)
+    const label=card(stand,labelX-x,.9185-stand.position.y,labelZ,.251,.049,(ctx,w,h)=>{
       const stain=ctx.createLinearGradient(0,0,0,h)
       stain.addColorStop(0,'#4e372a')
       stain.addColorStop(1,'#21160f')

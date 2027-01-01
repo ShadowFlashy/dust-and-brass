@@ -168,7 +168,32 @@ export function glove(parent,side){
     gripPose(root,sign,kind,prop,part)
     closeGrip(bones,rest,sign,kind,live,press,part.rotation?.x)
   }
-  return {root,pose,direct,attach,hold}
+  function pinch(item,single,dt,raw){
+    // Only thumb and index are needed for a loose cartridge. Keep the
+    // other fingers responsive to the player's grip when curls are present.
+    pose(raw??[.75,.8,.82,.9,.95],dt)
+    if(!bones.length)return
+    root.quaternion.copy(item.quaternion)
+    const side=new T.Vector3(sign,-.07,.23).applyQuaternion(item.quaternion.clone().invert())
+    const twist=Math.atan2(side.y,side.x)-Math.atan2(-.08,sign*.06)
+    root.rotateZ(twist)
+    root.rotateX(Math.PI/2)
+    root.rotateZ(-sign*Math.PI/2)
+    const gap=single?.015:.021
+    // In wrist space the loader knob runs across the index and thumb.
+    const local=new T.Vector3(-sign*.027,-.060,-.080)
+    root.position.copy(item.position)
+    root.position.add(new T.Vector3(0,0,single?-.006:.026).applyQuaternion(item.quaternion))
+    root.position.sub(local.applyQuaternion(root.quaternion))
+    wrap(1,[[-28,8,-17],[-12,-5,-30],[3,-7,-13]],1)
+    wrap(6,[[-29,3,-35],[-23,0,9],[-8,2,9]],1)
+    if(single){
+      wrap(1,[[-26,8,-20],[-14,-3,-30],[0,-9,-11]],1)
+      wrap(6,[[-33,3,-31],[-21,1,13],[-5,1,10]],1)
+    }
+    contact.set(-.060,-.080,gap*.56,.052)
+  }
+  return {root,pose,direct,attach,hold,pinch}
 }
 
 export function makeHands(world,mount,repeater){
@@ -190,7 +215,7 @@ export function makeHands(world,mount,repeater){
     hand.root.rotateX(-.06*travel)
     hand.pose([.34,.1,.11,.14,.21],dt)
   }
-  function update(frame,t,dt,gun,round,leftHanded,setPose,stroke,lever,stowed,frameReference,fan=-1,pistolBrace=false,thumbTravel=0){
+  function update(frame,t,dt,gun,round,leftHanded,setPose,stroke,lever,stowed,frameReference,fan=-1,pistolBrace=false,thumbTravel=0,ammo=null){
     hide()
     if(!frame || frame.session.visibilityState!=='visible')return
     const viewer=frame.getViewerPose(frameReference)
@@ -228,6 +253,11 @@ export function makeHands(world,mount,repeater){
         handle.set(-.082,-.011,.166).applyQuaternion(mount.rig.quaternion).add(mount.rig.position).distanceTo(anchor.position)<.149
       hand.root.visible=true
       hand.root.scale.setScalar(1)
+      if(!dominant && ammo){
+        hand.pinch(ammo.item,ammo.single,dt,raw)
+        arms[side].follow(hand.root,head,right)
+        continue
+      }
       if(!dominant && pistolBrace && !round.open && !stowed){
         hand.pose(c,dt)
         hand.hold('brace',gun,round.mode===4?.044:.064,raw)
@@ -265,19 +295,27 @@ export function makeHands(world,mount,repeater){
     }
     mode=[...new Set(type)].join(' + ')
   }
-  function desktop(gun,round,stroke,dt,elapsed,fan=-1){
+  function desktop(gun,round,stroke,dt,elapsed,fan=-1,ammo=null){
     hide()
     const hand=pair.right,support=pair.left
     hand.root.visible=gun.visible && round.mode!==2
     if(!hand.root.visible)return
     hand.root.scale.setScalar(1)
+    if(ammo){
+      support.root.visible=true
+      support.pinch(ammo.item,ammo.single,dt)
+      support.root.position.y-=.151*(1-ammo.approach)
+      arms.left.follow(support.root)
+    }
     if(round.mode===3){
       hand.pose([.2,stroke,.94,.96,.96],dt,true)
       hand.hold('lever',gun,repeater.lever,null,stroke)
-      support.root.visible=!round.open
-      support.pose([.56,.64,.65,.66,.67],dt)
-      support.hold('forearm',gun,repeater.lever)
-      arms.left.follow(support.root)
+      if(!ammo){
+        support.root.visible=!round.open
+        support.pose([.56,.64,.65,.66,.67],dt)
+        support.hold('forearm',gun,repeater.lever)
+        arms.left.follow(support.root)
+      }
       arms.right.follow(hand.root)
       return
     }

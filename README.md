@@ -24,7 +24,7 @@ In Sandbox, squeeze at a bench grip with either controller. That hand now aims a
 | 1 · Top-break revolver | On Index, touch the upper half of the thumb pad, slide down to the click, lift and press the trigger. Controllers without a pad use the stick. | Space or right-click to cock, then click to fire. |
 | 2 · Quick shot | Aim and press the trigger. | Click. |
 | 3 · Gatling | Aim left. Grip the wood handle with the right hand and circle the axle. Each 36° of net rotation fires once. | Click to set aim, then drag around the crank dial. |
-| 4 · Lever rifle | Grip the front marker with your support hand. Keep it steady. Push the trigger hand towards it about 10 cm, return and press the trigger. | Tap Space and let the lever close before clicking. |
+| 4 · Lever rifle | Grip the marked fore-end with your support hand. Keep it steady. Push the trigger hand towards it about 10 cm, return and press the trigger. | Tap Space and let the lever close before clicking. |
 | 5 · Gate revolver | Cock and fire as in mode 1. Its frame stays closed while you load through the side gate. | Space, then click. |
 | 6 · Double action | Squeeze through the longer pull, release fully to reset. Slide the thumb down first for an immediate trigger shot. | Hold left click, then let go. |
 
@@ -36,7 +36,7 @@ In Sandbox, squeeze at a bench grip with either controller. That hand now aims a
 
 After firing in Sandbox or Tin Rush, point away from the event signs and press the **support trigger** (left by default) on any weapon. Empty weapons begin reloading automatically. On desktop press **E** to start, then **E** to insert.
 
-- Look down above the bench on the free-hand side. Squeeze at **GRIP AMMO** and carry the highlighted item to the ring on the prop. Top break, Double action and Quick shot use the same six-round loader. Bring it to the highlighted cylinder.
+- Look down at the **open walnut case** on the free-hand side. Squeeze at the raised centre cup. Keep holding while you move the item to the gold marks on the prop. Release early to return it to the case. Top break, Double action and Quick shot use the same six-round loader. Bring it to the highlighted cylinder.
 - The side gate and the rifle take a cartridge at a time. Release the grip and pick up the next round until the gate closes. The rifle loads on the right, and ejects the fired case through the top on the next stroke. See **Inspect → Gate view** and **Action view**. The [Model 1866 reference](https://www.winchesterguns.com/content/dam/winchester-repeating-arms/support/print-catalogs/2019/2019%20Winchester%20Catalog.pdf#page=29) informed the appearance. The timing, capacities and mechanisms are simplified for play.
 - For the Gatling, unlock the partially used stick with the same trigger. Lift it with the right grip, release, take the spare and place it in the feed. On desktop the first E removes the stick and the next E inserts one.
 - Study keeps its six-shot comparison. Duel uses five single attempts without a reload.
@@ -78,7 +78,7 @@ Compare the [normal scene](https://shadowflashy.github.io/dust-and-brass/?profil
 Use Node.js 22 and npm. Run `npm ci`, then `npm test` and `npm run build` after source edits. Commit the rebuilt `game.js` alongside the source. GitHub Pages serves the root of main.
 
 - [rules.js](src/rules.js) handles the hammer latch, rotation, ray intersection and scoring. [challenges.js](src/challenges.js) keeps the minigame state separate from Study.
-- [sandbox.js](src/sandbox.js) handles the moving targets and two revolver reloads. [workbench.js](src/workbench.js) handles pickup and the stick magazine.
+- [sandbox.js](src/sandbox.js) handles cans and bottles. [resupply.js](src/resupply.js) moves the physical case, loader and single rounds into place. [workbench.js](src/workbench.js) handles pickup and the stick magazine.
 - [controls.js](src/controls.js) maps WebXR controller values and checks crank and lever movements. [main.js](src/main.js) connects desktop input and XR poses to the same rules and session log.
 - [art.js](src/art.js) and [contours.js](src/contours.js) define shared shapes. [rifle.js](src/rifle.js) animates the lever, hammer and slide. [gatling.js](src/gatling.js) keeps the tripod still as the cradle turns, the barrels rotate and the visible stack drops. [revolver.js](src/revolver.js) builds and animates the two revolvers. [prop-finishes.js](src/prop-finishes.js) generates the wood grain, steel finishes and scrollwork. [inspect.js](src/inspect.js) previews copies with their own camera. [surfaces.js](src/surfaces.js) handles textures and [sound.js](src/sound.js) plays the [CC0 recordings from Freesound](assets/Recordings.md).
 

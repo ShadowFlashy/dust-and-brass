@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {group,rod,shape,rounded,batch} from './art.js'
+import {group,rod,shape,rounded,box,batch} from './art.js'
 import {turn,ring,strut,boss,sculpt,screw,sweep} from './contours.js'
 import {tempered,blueSteel,caseSteel,deep,gunmetal,aged,bright,umber,nickel,oiled,engraving} from './prop-finishes.js'
 
@@ -234,54 +234,152 @@ function crankHandle(body,crank){
   boss(crank,.115,.13,0,.009)
 }
 
-// The same removable magazine is used on the gun and beside the tripod.
-// The stack is a single batch of twelve identical groups. Only the visible
-// range and the height of the follower change while playing.
+// The two sticks share one turned mesh. Colour the profile rings so a copper
+// nose, a darker extractor groove and the primer all fit in one draw call.
+const spacing=.0173
+const cartridgeFinish=bright.clone()
+cartridgeFinish.color.set(0xffffff)
+cartridgeFinish.vertexColors=true
+const cartridgeShape=(()=>{
+  const copper=0xbe7041,caseTint=0xe6b065,edge=0xffd691,groove=0x754a2a
+  const profile=[
+    [-.042,0,copper],[-.041,.0028,copper],[-.037,.005,copper],
+    [-.031,.006,copper],[-.022,.006,copper],[-.0218,.0061,groove],
+    [-.0216,.0067,edge],[-.0204,.0068,caseTint],[-.017,.0068,caseTint],
+    [-.014,.0074,caseTint],[.038,.0076,caseTint],[.039,.0064,groove],
+    [.041,.0064,groove],[.042,.0081,edge],[.045,.0081,caseTint],
+    [.046,.0075,edge],[.046,.0039,caseTint],[.0456,.0035,groove],
+    [.046,.003,0xb7afa0],[.0464,.0026,0xe9ddd0],[.0464,0,0x948779]
+  ]
+  const geo=new T.LatheGeometry(profile.map(([z,r])=>new T.Vector2(r,z)),14)
+  geo.rotateX(Math.PI/2)
+  const colours=profile.map(p=>new T.Color(p[2]))
+  const {uv}=geo.attributes
+  const tint=new T.BufferAttribute(new Float32Array(uv.count*3),3)
+  for(let i=0;i<uv.count;i++){
+    const c=colours[Math.round(uv.getY(i)*(profile.length-1))]
+    tint.setXYZ(i,c.r,c.g,c.b)
+  }
+  geo.setAttribute('color',tint)
+  return geo
+})()
+
+// Each stick has its own count. Only the number of instances drawn and
+// the height of the follower change during play.
 function stick(parent){
-  const root=group(parent),shell=group(root),rounds=group(root)
+  const root=group(parent),shell=group(root)
+  const stack=new T.InstancedMesh(cartridgeShape,cartridgeFinish,12)
+  const seat=new T.Matrix4()
+  for(let i=0;i<12;i++)stack.setMatrixAt(i,seat.makeTranslation(0,.013+i*spacing,0))
+  stack.computeBoundingSphere()
+  root.add(stack)
   for(const s of [-1,1]){
     for(const z of [-.038,.04]){
-      rod(shell,aged,.013*s,.117,z,.004,.237,'y',14)
-      rounded(shell,blueSteel,.012*s,.115,z,.004,.238,.019,.0015)
+      rod(shell,aged,.013*s,.117,z,.004,.237,'y',12)
+      rounded(shell,blueSteel,.012*s,.115,z,.004,.238,.017,.0015)
     }
     const edge=sculpt(shell,aged,[[-.045,.003],[-.045,.24],[-.016,.24],
-      [-.029,.197,-.03,.168],[-.03,.044],[-.03,.027,-.02,.003]],.003,.0008)
+      [-.029,.213,-.03,.194],[-.03,.044],[-.03,.027,-.02,.003]],.003,.0008)
     edge.position.x=s*.016
-    rounded(shell,blueSteel,.015*s,.118,.028,.004,.23,.012,.0017)
-    for(const y of [.029,.218])for(const z of [-.039,.039])screw(shell,s*.018,y,z,.0037)
-    for(let i=0;i<6;i++)rod(shell,nickel,s*.0174,.025+i*.0346,-.039,.0008,i%2?.007:.011,'z',6)
+    rounded(shell,blueSteel,.015*s,.118,.033,.004,.23,.015,.0017)
+    rod(shell,bright,s*.016,.115,.026,.0011,.222,'y',8)
+    for(const y of [.012,.217])for(const z of [-.039,.036])screw(shell,s*.0178,y,z,.0036,'x',s*y*12)
+    // The witness marks line up with the rounds visible through the window.
+    for(let i=1;i<12;i++){
+      const major=i%3===2
+      box(shell,umber,s*.0183,.013+i*spacing,-.0358,.00065,major?.0016:.001,major?.01:.005)
+    }
   }
   rounded(shell,gunmetal,0,.118,-.046,.028,.241,.006)
-  for(const y of [.002,.228,.24]){
-    rounded(shell,aged,0,y,0,.041,.009,.098,.0027)
-    for(const z of [-.046,.046])rod(shell,bright,0,y,z,.0048,.04,'x',18)
+  for(const y of [.002,.234]){
+    rounded(shell,aged,0,y,0,.041,y<.01?.009:.019,.098,.0027)
+    for(const z of [-.046,.046])rod(shell,bright,0,y,z,.0046,.04,'x',16)
   }
-  // Narrow bent pull at the top leaves daylight under the grip.
-  for(const z of [-.035,.035])rod(shell,gunmetal,0,.255,z,.007,.034,'y',16)
-  turn(shell,oiled,0,.271,0,'z',[[-.035,.008],[-.03,.011],[-.02,.01],[0,.012],[.023,.01],[.035,.01]],20)
-  for(const z of [-.036,.036]){
-    rod(shell,aged,0,.271,z,.012,.011,'z',16)
-    screw(shell,0,.271,z*1.17,.005,'z')
+  // Inlaid capacity mark on both sides of the cap. The stepped shoulder
+  // and a narrow steel seam separate the cap from the guides below it.
+  box(shell,blueSteel,0,.225,0,.0415,.002,.095)
+  for(const s of [-1,1]){
+    const x=s*.0207
+    for(const z of [-.035,.035])screw(shell,x,.234,z,.0037)
+    for(const z of [.004,.011])box(shell,umber,x,.234,-s*z,.0008,.011,.002)
+    for(const angle of [-.66,.66])box(shell,umber,x,.234,s*.007,.0008,.013,.002).rotation.x=angle
+    for(const z of [-.021,.021])box(shell,umber,x,.234,z,.0008,.003,.003).rotation.x=.785
   }
-  for(let i=0;i<12;i++){
-    const y=.013+i*.0173
-    rod(rounds,bright,0,y,.004,.0076,.071,'z',16)
-    rod(rounds,umber,0,y,-.035,.006,.017,'z',12,.001)
-    rod(rounds,bright,0,y,.045,.008,.004,'z',16)
-    rod(rounds,nickel,0,y,.047,.003,.001,'z',10)
+  // A shaped walnut pull, captured by blued uprights and brass ferrules.
+  const pull=.275
+  turn(shell,oiled,0,pull,0,'z',[[-.035,.009],[-.029,.012],[-.025,.012],[-.02,.01],
+    [-.01,.0106],[0,.0116],[.01,.0106],[.02,.01],[.025,.012],[.029,.012],[.035,.009]],20)
+  for(const s of [-1,1]){
+    turn(shell,gunmetal,0,0,s*.035,'y',[[.242,.01],[.246,.009],[.25,.006],[.266,.006],[.275,.008]],14)
+    rod(shell,bright,0,.245,s*.035,.0105,.003,'y',14)
+    rod(shell,aged,0,pull,s*.035,.0122,.012,'z',18)
+    ring(shell,bright,0,pull,s*.03,.012,.001,'z',16)
+    screw(shell,0,pull,s*.041,.005,'z')
   }
   const follower=group(root)
   rounded(follower,blueSteel,0,0,.001,.02,.012,.082,.003)
   rod(follower,bright,0,0,.006,.005,.041,'x',14)
-  for(const part of [shell,rounds,follower])batch(part,false)
-  const stack=rounds.children[0]
+  for(const part of [shell,follower])batch(part,false)
   function count(n){
-    follower.position.y=.011+n*.0173
-    if(rounds.children.length===1)stack.geometry.setDrawRange(0,stack.geometry.attributes.position.count/12*n)
-    else rounds.children.forEach((p,i)=>p.visible=i<4*n)
+    stack.count=n
+    follower.position.y=.010+n*spacing
   }
   count(12)
   return {root,count}
+}
+
+function spareRack(parent){
+  const rack=group(parent)
+  // The spare rests on a raised pad between two scalloped brass cheeks.
+  rounded(rack,oiled,0,-.041,0,.074,.024,.13,.008)
+  rounded(rack,oiled,0,-.018,0,.051,.024,.113,.005)
+  rounded(rack,blueSteel,0,-.005,0,.046,.006,.107,.002)
+  for(const s of [-1,1]){
+    const cheek=sculpt(rack,aged,[[-.059,-.035],[-.059,.028],[-.058,.034,-.05,.034],
+      [-.042,.034],[-.028,.034,-.032,.006,0,.006],[.032,.006,.028,.034,.042,.034],
+      [.05,.034],[.058,.034,.059,.028],[.059,-.035]],.007,.0015)
+    cheek.position.x=s*.028
+    for(const z of [-.044,.044]){
+      rod(rack,umber,s*.033,.016,z,.009,.002,'x',16)
+      screw(rack,s*.034,.016,z,.0054,'x',z*22)
+      screw(rack,s*.034,-.019,z,.004,'x',z*11)
+    }
+    box(rack,bright,s*.033,-.03,0,.0016,.002,.111)
+    // Narrow retaining bands tie the socket into the wooden plinth.
+    box(rack,aged,0,-.041,s*.053,.075,.025,.009)
+  }
+  turn(rack,blueSteel,0,0,0,'y',[[-1,0],[-1,.092],[-.982,.093],[-.964,.066],
+    [-.953,.026],[-.921,.015],[-.106,.013],[-.073,.022],[-.054,.032],[-.051,0]],22)
+  ring(rack,bright,0,-.98,0,.09,.002,'y',22)
+  for(const y of [-.915,-.108]){
+    turn(rack,aged,0,y,0,'y',[[-.018,.014],[-.013,.018],[-.009,.019],[.009,.019],[.013,.018],[.018,.014]],16)
+    ring(rack,umber,0,y,0,.019,.0015,'y',16)
+  }
+  return rack
+}
+
+// Four short arcs leave the opening visible. The dark outer bevel keeps
+// the pale gold cue readable against sunlit brass and the ground.
+function feedGuide(rig){
+  const guide=group(rig,0,.157,-.041)
+  const gold=new T.MeshBasicMaterial({color:0xffd576,toneMapped:false})
+  const shade=new T.MeshBasicMaterial({color:0x714122,toneMapped:false})
+  const light=new T.MeshBasicMaterial({color:0xfff0b5,toneMapped:false})
+  const quarter=Math.PI/2
+  for(let i=0;i<4;i++){
+    const sector=group(guide)
+    sector.rotation.z=i*quarter
+    for(const [radius,width,material] of [[.067,.0028,shade],[.064,.0025,gold]]){
+      const arc=new T.TorusGeometry(radius,width,6,12,quarter-.31)
+      shape(sector,arc,material,0,0,0).rotation.z=.155
+    }
+    box(sector,shade,.065,0,0,.011,.011,.004).rotation.z=Math.PI/4
+    box(sector,light,.065,0,0,.0078,.0078,.005).rotation.z=Math.PI/4
+  }
+  guide.rotation.x=Math.PI/2
+  guide.visible=false
+  batch(guide,false)
+  return guide
 }
 
 export function gatling(parent){
@@ -293,17 +391,7 @@ export function gatling(parent){
   crankHandle(body,crank)
   const magazine=stick(rig),spare=stick(parent)
   magazine.root.position.set(0,.103,-.041)
-  const rack=group(parent)
-  for(const s of [-1,1]){
-    rounded(rack,aged,s*.028,0,0,.01,.067,.119,.004)
-    for(const z of [-.04,.04])screw(rack,s*.034,0,z,.006)
-  }
-  rounded(rack,oiled,0,-.041,0,.074,.024,.13,.009)
-  turn(rack,blueSteel,0,0,0,'y',[[-1,0],[-1,.092],[-.982,.093],[-.964,.066],[-.953,.026],[-.921,.015],[-.106,.013],[-.073,.022],[-.051,.032],[-.05,0]],22)
-  for(const y of [-.915,-.108])rod(rack,aged,0,y,0,.018,.02,'y',18)
-  const ring=shape(rig,new T.TorusGeometry(.065,.003,6,36),new T.MeshBasicMaterial({color:0x84ebdc}),0,.157,-.041)
-  ring.rotation.x=Math.PI/2
-  ring.visible=ring.castShadow=false
+  const rack=spareRack(parent),ring=feedGuide(rig)
   for(const part of [body,feet,fork,rotor,crank,rack])batch(part,false)
   feet.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true})
   function position(x,z){

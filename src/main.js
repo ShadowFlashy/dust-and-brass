@@ -16,6 +16,7 @@ import {Round, names, order, radiusOnPlate} from './rules.js'
 import {readPad, ThumbPad, crankAngle, dialAngle, ThumbMotion} from './controls.js'
 import {group,ball,card} from './art.js'
 import {makeRange} from './range.js'
+import {resupply,accent} from './resupply.js'
 import {makeSandbox} from './sandbox.js'
 import * as sound from './sound.js'
 
@@ -48,7 +49,7 @@ const leftGrip=new T.Object3D(),rightGrip=new T.Object3D(),bracedAim=new T.Quate
 let braced=false,braceTime=0
 let gun=pistol.gun,haptics=true,lowered=false
 const steady=new T.Vector3(),handRear=new T.Object3D()
-const guideGrip=ball(world,new T.MeshBasicMaterial({color:0x7affea,transparent:true,opacity:.65}),0,0,0,.022)
+const guideGrip=accent(world,.032).root
 guideGrip.castShadow=guideGrip.visible=false
 const signs=makeSigns(world),handTip=new T.Object3D()
 const studio=inspection(renderer,scene)
@@ -64,6 +65,8 @@ function toggleTable(){
   view.style.cursor='default'
   gun.visible=!atBench && round.mode!==2
   bench.show(atBench,-1)
+  if(atBench)ammo.bench()
+  else ammo.reset()
   renderer.shadowMap.needsUpdate=true
 }
 $('table').onclick=$('standUp').onclick=toggleTable
@@ -84,7 +87,7 @@ function drawBench(){
 let stage=free?0:1,challenge=new Challenge(stage)
 let leverShown=0,leverStart=-1000,returning=false,loadStart=-1
 let lockedAt=-1000,hover=-1,touching=false,swing=0,previousFrame=0,dryTime=-1000
-const sandbox=makeSandbox(world,plates,gun,cylinder)
+const sandbox=makeSandbox(world,plates),ammo=resupply(world,cylinder)
 const dot=ball(world,new T.MeshBasicMaterial({color:0x9fffff}),0,0,0,.03,undefined,undefined,1)
 const grip=ball(world,new T.MeshBasicMaterial({color:0xffe6a1}),0,0,0,.016,undefined,undefined,1)
 const flare=document.createElement('canvas')
@@ -136,7 +139,7 @@ function releaseMouse(){
 function cancelActions(){
   padLeft.interrupt()
   padRight.interrupt()
-  sandbox.drop()
+  ammo.drop()
   thumbTravel=0
   releaseMouse()
   double.reset(vr)
@@ -299,6 +302,7 @@ function reset(mode=round.mode){
   pistol.pose(0,0,0,0)
   gated.pose(0,0,0,0)
   repeater.pose(0,0,0)
+  ammo.reset()
   sandbox.reset(stage===0 || stage===2,stage===0)
   for(const p of plates){p.face.visible=stage<2;p.base.visible=stage<2}
   renderer.shadowMap.needsUpdate=true
@@ -317,16 +321,15 @@ function reset(mode=round.mode){
 function reload(){
   if(round.mode===2 && !vr){changeStick();return}
   if(round.open){
-    if(round.mode===3){
-      if(loadStart>=0)return
-      loadStart=now()
-      sound.click()
-      pulse(.16,30)
-      return
-    }
-    round.load()
-    sound.insert()
-    message(round.open?(6-round.shots.length)+' loaded':'Six rounds loaded')
+    if(loadStart>=0)return
+    loadStart=now()
+    ammo.begin(loadStart)
+    sound.click()
+    pulse(.16,30)
+    $('status').textContent=round.single?'Inserting round':'Seating loader'
+    $('keys').textContent='Loading…'
+    $('reload').hidden=true
+    return
   }else{
     if(round.mode===3 && (leverShown>.01 || lever.forward || leverStart>=0))return
     if(!round.beginReload())return
@@ -450,9 +453,16 @@ function desktopRay(){
     gun.rotateZ(.107)
     // Turn the prop in for a clear desktop view of the right-hand gate.
     if(swing>0){
-      gun.position.lerp(new T.Vector3(-.085,camera.position.y-.084,camera.position.z-.28),swing)
-      gun.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(-.15,-1.15,.42,'YXZ')),swing)
+      gun.position.lerp(new T.Vector3(.078*shift,camera.position.y-.046,camera.position.z-.405*Math.max(1,1.48/camera.aspect)),swing)
+      gun.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(.25,-1.08,-.03,'YXZ')),swing)
     }
+  }
+  if(round.mode!==3 && round.mode!==2 && swing>0){
+    // Present the actual openings, clear of the HUD and the player's wrist.
+    const gate=round.mode===4
+    const scale=Math.max(1,1.52/camera.aspect)
+    gun.position.lerp(new T.Vector3((gate?.075:.083)*shift,camera.position.y-(gate?.037:.065),camera.position.z-(gate?.309:.29)*scale),swing)
+    gun.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(gate?.02:.28,gate?-.91:-.32,gate?-.14:.11,'YXZ')),swing)
   }
   lowered=point.y<-.35
   placeStand()
@@ -485,7 +495,7 @@ view.onpointerdown=e=>{
     return
   }
   const sign=pointSign(e)
-  if(sign>=0 && e.button===0){choose(sign);return}
+  if(sign>=0 && e.button===0 && !round.open && !round.needsStick){choose(sign);return}
   if(challenge.finished)return
   if(round.open || round.needsStick){reload();return}
   moveAim(e)
@@ -680,7 +690,7 @@ function headset(frame,t){
   aim.ray.origin.copy(gun.position)
   aim.ray.direction.set(0,0,-1).applyQuaternion(gun.quaternion)
   placeStand()
-  hover=signs.hit(aim.ray)
+  hover=round.open || round.needsStick?-1:signs.hit(aim.ray)
   let pressed=-1
   for(const hand of [left,right]){
     if(setPose(frame,hand?.gripSpace??hand?.targetRaySpace,handTip)){
@@ -731,6 +741,7 @@ function headset(frame,t){
     const hand=leftHanded?right:left
     grip.visible=setPose(frame,hand?.gripSpace??hand?.targetRaySpace,grip)
     guideGrip.position.copy(aim.ray.origin).addScaledVector(aim.ray.direction,.28)
+    guideGrip.quaternion.copy(gun.quaternion)
     guideGrip.visible=!lever.origin
     const front=grip.position
     const close=front.distanceTo(guideGrip.position)<.16
@@ -756,7 +767,10 @@ function headset(frame,t){
     dot.visible=false
     const hand=leftHanded?right:left
     grip.visible=setPose(frame,hand?.gripSpace??hand?.targetRaySpace,grip)
-    hint=sandbox.reloadHand(grip,support.squeeze,reload,round.mode===3?repeater.port:null,loadStart>=0,leftHanded)
+    hint=ammo.hand(grip,support.squeeze,reload,t,leftHanded?'right':'left',round.mode===4?gated.port:repeater.port,taken=>{
+      pulse(taken?.21:.07,taken?39:19,hand)
+      if(taken)sound.click()
+    })
   } else {
     const side=leftHanded?'left':'right'
     const ready=round.cocked
@@ -863,11 +877,11 @@ function guide(){
     <label><input id="pulse" type="checkbox" ${haptics?'checked':''}> Controller vibration when available</label>
     <p><b>Gloves.</b> The VR board identifies the source. Joints come from WebXR hand tracking. Index means the local SteamVR helper is supplying finger curls. Estimated uses grip, trigger and thumb controls. To test each digit on desktop use Inspect → Glove.</p>
     <p><b>Pick up a prop in Sandbox</b> with either hand. Squeeze near its grip on the front bench. That hand aims and fires. Squeeze the other grip beside a pistol to steady it. To pass a handheld gun in Sandbox hold both grips side by side, then release the original one. In Sandbox squeeze at its spot again to put it back. On desktop press B to look down at the bench. The tripod sits on your right. Use the other stick to switch at any time outside a duel. Desktop keys 1–5 switch weapons. Key 6 selects Double action in Sandbox or Tin Rush. I inspects and R restarts.</p>
-    <p><b>Reload any weapon.</b> Use the support trigger (left by default) after a shot. An empty weapon opens automatically. Look down above the bench on the free hand’s side. Squeeze the glowing ammo and bring it to the matching ring. Top break and Quick shot take one loader. The gate revolver and rifle take one cartridge per grip. For the Gatling lift the stick first. Desktop uses E to start and E to insert. Study ends at six shots.</p>
+    <p><b>Reload any weapon.</b> Use the support trigger (left by default) after a shot. An empty weapon opens automatically. Look down at the open walnut case on your free hand’s side. Grip the raised item in the centre and move it to the gold marks on the gun. Top break and Quick shot take one loader. The gate revolver and rifle take one cartridge per grip. For the Gatling lift the stick first. Desktop uses E to start and E to insert. Study ends at six shots.</p>
     <p><b>Revolvers</b> on Index use the narrow thumb pad. Touch the top or centre, slide down to the click, lift and press the trigger. Other controllers without a pad use the stick. Quick shot only needs the trigger. Desktop uses Space and click.</p>
     <p><b>Fanning.</b> In Sandbox and Tin Rush hold the trigger on Revolver or Gate revolver. Raise the free hand beside the hammer to the blue ring, then sweep down to amber. Keep the controllers apart. Raise and repeat. On desktop hold the left mouse button and tap F for each shot.</p>
     <p><b>Double action (6).</b> One longer squeeze turns the cylinder and releases the hammer. Release fully to reset. Hold the mouse for one shot. Cocking with the thumb first still gives you an immediate shot. Study and Duel keep their original controls.</p>
-    <p><b>Lever rifle.</b> Grip the cyan fore-end marker with the support hand. Hold that hand steady. Push the trigger hand forward about 10 cm and bring it back. Press the trigger. A spent case comes out on the next stroke. Roll the right side into view to reload one round at a time. On desktop press and release Space, wait for the lever to close, then click. Inspect → Action view or Gate view shows the cycle in slow motion.</p>
+    <p><b>Lever rifle.</b> Grip the marked fore-end with the support hand. Hold that hand steady. Push the trigger hand forward about 10 cm and bring it back. Press the trigger. A spent case comes out on the next stroke. Roll the right side into view to reload one round at a time. On desktop press and release Space, wait for the lever to close, then click. Inspect → Action view or Gate view shows the cycle in slow motion.</p>
     <p><b>Gatling.</b> Aim left and grip the wooden crank on the right. Circle the axle. Outside Study, lift the spent magazine with the right grip. Release, grip the spare on the right and place it in the top socket. Desktop uses E twice. Click to set aim and drag around the crank dial.</p>
     <p>Face forwards when entering VR. Use the other hand (left by default) to switch modes with a sideways stick flick or replay with its trigger after six shots. Switching resets the round. Gatling always uses both hands as described above.</p>
     <nav><button id="resume" class="gold">Back to range</button><button id="showLog">Session log</button></nav>`)
@@ -930,7 +944,7 @@ renderer.setAnimationLoop((_,frame)=>{
   bench.show(vr,stowed?-1:round.mode)
   sticks.show(round,vr,t)
   wheel.rotation.z=t*.00024
-  if(free)sandbox.animate(t,round.open,leftHanded && vr,vr,round.mode===4?gated.port:round.mode===3?repeater.port:null,round.mode===3,loadStart>=0)
+  if(free)sandbox.animate(t)
   else if(!round.done) plates[round.target].arrow.position.y=.81+.047*Math.sin(t*.004)
   const kick=Math.max(0,1-(t-fired)/175)
   gun.rotateX(kick*.12)
@@ -946,6 +960,18 @@ renderer.setAnimationLoop((_,frame)=>{
   effects.animate(t)
   cases.update(t)
   const stroke=Math.max(0,1-(t-Math.max(fired,dryTime))/130)
+  const duration=round.mode===3?(vr?520:745):round.single?(vr?325:525):(vr?385:595)
+  let progress=loadStart<0?-1:(t-loadStart)/duration
+  const enter=vr?.25:.57
+  let load=progress<enter?-1:(progress-enter)/(1-enter)
+  if(progress>=1){
+    round.load()
+    loadStart=progress=load=-1
+    sound.insert()
+    pulse(.32,50)
+    updateLabels()
+    message(round.open?(6-round.shots.length)+' loaded':'Six rounds loaded')
+  }
   if(round.mode===3){
     // A desktop press has to finish both halves of the visible stroke.
     // In VR the hand controls each frame directly.
@@ -970,15 +996,6 @@ renderer.setAnimationLoop((_,frame)=>{
       sound.dry()
       pulse(.18,30)
     }
-    let load=loadStart<0?-1:(t-loadStart)/395
-    if(load>=1){
-      round.load()
-      loadStart=load=-1
-      sound.insert()
-      pulse(.32,50)
-      updateLabels()
-      message(round.open?(6-round.shots.length)+' loaded':'Six rounds loaded')
-    }
     repeater.pose(leverShown,round.cocked?1:0,stroke,{hasCase:round.spent,returning,load,offer:round.open})
   }else if(round.mode!==2){
     // The mouse has no analogue travel. Ease the thumb onto the hammer,
@@ -991,11 +1008,12 @@ renderer.setAnimationLoop((_,frame)=>{
     const press=fanHeld?1:Math.max(stroke,double.travel)
     prop.pose(Math.max(travel,release),round.shots.length+travel,swing,press)
   }
+  if(free)ammo.update(t,dt,round,vr,leftHanded && vr,camera,round.mode===4?gated.port:repeater.port,grip,progress)
   mount.turn(round.angle)
   if(vr){
-    hands.update(frame,t,dt,gun,round,leftHanded,setPose,stroke,lever,stowed,renderer.xr.getReferenceSpace(),fanHand,braced,thumbTravel)
+    hands.update(frame,t,dt,gun,round,leftHanded,setPose,stroke,lever,stowed,renderer.xr.getReferenceSpace(),fanHand,braced,thumbTravel,ammo.grasp)
     grip.visible=false
-  }else hands.desktop(gun,round,fanHeld?1:Math.max(stroke,double.travel),dt,t-lockedAt,fanHand)
+  }else hands.desktop(gun,round,fanHeld?1:Math.max(stroke,double.travel),dt,t-lockedAt,fanHand,ammo.grasp)
   if(!vr) {
     if(round.mode===2) $('arm').style.transform='rotate('+(-round.angle)+'rad)'
     const clock=stage===2?Math.max(0,Math.ceil((challenge.deadline-t)/1000))+'s':stage===3?Math.min(5,challenge.attempts+1)+'/5':free?String(round.hits):(round.shotSpan(t)/1000).toFixed(1)+'s'
