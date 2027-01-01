@@ -1,6 +1,7 @@
 import {timber,metal,painted,texture,targetPaint,sage} from './surfaces.js'
 import * as T from 'three'
 import {group,shape,box,ball,rod,batch,card,brass} from './art.js'
+import {steelPlate} from './targets.js'
 
 let seed=173
 const random=()=>((seed=seed*16807%2147483647)/2147483647)
@@ -227,17 +228,7 @@ export function makeRange(world) {
   for(let i=0;i<5;i++){
     const x=(i-2)*1.79, y=[1.25,1.89,1.47,1.89,1.25][i], z=[-6,-7.25,-6.35,-7.25,-6][i]
     const radius=.49
-    const base=group(world)
-    box(base,dark,x,y/2,z-.2,.145,y,.18)
-    box(base,plank,x,.085,z,.92,.21,.63)
-    for(const k of [-1,1]) box(base,plank,x+.165*k,.41,z-.07,.095,.85,.11).rotation.z=.42*k
-    batch(base)
-    const face=group(world,x,y,z)
-    rod(face,metal(0x4c403a),0,0,-.041,radius+.013,.075,'z',64)
-    batch(face)
-    const disc=shape(face,new T.CircleGeometry(radius,64),paint,0,0,0)
-    disc.rotation.z=i*1.87
-    disc.castShadow=false
+    const plate=steelPlate(world,x,y,z,radius,paint,i)
     const marker=group(world,x,y,z+.01)
     const gold=new T.MeshBasicMaterial({color:0xffcd56})
     const ring=shape(marker,new T.TorusGeometry(.535,.021,6,64),gold,0,0,0)
@@ -248,7 +239,7 @@ export function makeRange(world) {
       box(arrow,gold,.107*s,.01,.03,.295,.084,.045).rotation.z=s*.62
     }
     for(const piece of arrow.children) piece.castShadow=false
-    plates.push({x,y,z,radius,marker,arrow,face,base})
+    plates.push({...plate,marker,arrow})
   }
   batch(town)
   return {plates,wheel}

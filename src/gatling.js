@@ -308,7 +308,7 @@ export function gatling(parent){
   feet.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true})
   function position(x,z){
     rig.position.set(x,1.2,z)
-    rack.position.set(x+.198,1,z+.165)
+    rack.position.set(x+.133,1,z+.264)
     feet.position.copy(rig.position)
     fork.position.copy(rig.position)
   }

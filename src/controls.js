@@ -9,6 +9,9 @@ export function readPad(pad) {
   }
 }
 
+// Viewed from the crank side, screen right is the range's negative Z.
+export function dialAngle(x,y){return Math.atan2(-x,-y)}
+
 // The crank turns about its local X axis. Its grip starts 13 cm above the hub.
 export function crankAngle(point,held,angle,attached) {
   if(!held || !point) return null
@@ -51,11 +54,17 @@ export class LeverCycle{
       if(span<.19 || span>.52)return
       this.origin={x:front.x,y:front.y,z:front.z}
       this.span=span
+      this.start={x:rear.x,y:rear.y,z:rear.z}
+      this.axis={x:(front.x-rear.x)/span,y:(front.y-rear.y)/span,z:(front.z-rear.z)/span}
       return 'grip'
     }
     if(distance(this.origin,front)>.13){this.reset();return 'slip'}
-    this.travel=Math.min(1,Math.max(0,(this.span-span)/.10))
+    const {start,axis}=this
+    const push=(rear.x-start.x)*axis.x+(rear.y-start.y)*axis.y+(rear.z-start.z)*axis.z
+    // Require motion of the rear hand and a shorter gap. Neither hand
+    // moving alone in the wrong direction should complete the stroke.
+    this.travel=Math.min(1,Math.max(0,Math.min(push,this.span-span)/.10))
     if(this.travel>=.96 && !this.forward){this.forward=true;return 'out'}
-    if(this.forward && this.travel<.25){this.forward=false;this.travel=0;return 'ready'}
+    if(this.forward && this.travel<.25 && push<.025 && this.span-span<.04){this.forward=false;this.travel=0;return 'ready'}
   }
 }

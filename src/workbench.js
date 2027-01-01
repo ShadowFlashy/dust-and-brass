@@ -1,6 +1,96 @@
 import * as T from 'three'
-import {group,box,rod,card,batch,brass} from './art.js'
+import {group,box,rod,card,batch,rounded,shape} from './art.js'
 import {timber,metal} from './surfaces.js'
+import {bright,umber,nickel,deep} from './prop-finishes.js'
+import {turn,screw} from './contours.js'
+
+// Draw the rubbed leather, maker's stamp and stitches once. The same map
+// gives the seams a shallow relief when the player leans over the bench.
+function benchMat(frame){
+  const c=document.createElement('canvas'),tile=document.createElement('canvas')
+  c.width=1536;c.height=1024
+  const ink=c.getContext('2d')
+  const dye=ink.createRadialGradient(826,420,100,780,512,910)
+  dye.addColorStop(0,'#805037')
+  dye.addColorStop(.7,'#673c28')
+  dye.addColorStop(1,'#48271b')
+  ink.fillStyle=dye
+  ink.fillRect(0,0,c.width,c.height)
+  let seed=594
+  const random=()=>((seed=seed*16807%2147483647)/2147483647)
+  ink.globalCompositeOperation='overlay'
+  for(const n of [12,48,192,768,1536]){
+    tile.width=n;tile.height=n*2/3
+    const g=tile.getContext('2d'),noise=g.createImageData(tile.width,tile.height)
+    for(let i=0;i<noise.data.length;i+=4){
+      const tone=random()*255
+      noise.data[i]=noise.data[i+1]=noise.data[i+2]=tone
+      noise.data[i+3]=n<200?31:59
+    }
+    g.putImageData(noise,0,0)
+    ink.drawImage(tile,0,0,c.width,c.height)
+  }
+  ink.globalCompositeOperation='source-over'
+  for(let i=0;i<560;i++){
+    const x=random()*c.width,y=random()*c.height
+    ink.strokeStyle=i%3?'#ffe9b425':'#200e0950'
+    ink.beginPath()
+    ink.moveTo(x,y)
+    ink.lineTo(x+random()**4*85,y+random()*14-7)
+    ink.stroke()
+  }
+  ink.lineCap='round'
+  for(const [inset,width,tint,dash] of [[4,7,'#381c13',[]],[9,2,'#ca8757',[]],
+    [16,6,'#341d16',[8,7]],[16,2.1,'#ecbd82',[8,7]],[24,3,'#492719',[]],[27,1.5,'#bd794f',[]]]){
+    ink.strokeStyle=tint;ink.lineWidth=width;ink.setLineDash(dash)
+    ink.beginPath()
+    ink.roundRect(inset,inset,c.width-2*inset,c.height-2*inset,24)
+    ink.stroke()
+  }
+  ink.save()
+  ink.translate(365,573)
+  ink.font='bold 59px Georgia'
+  ink.textAlign='center'
+  for(const tint of ['#eead765c','#2b0d07ba']){
+    ink.strokeStyle=ink.fillStyle=tint
+    ink.lineWidth=4
+    for(const r of [99,87]){
+      ink.beginPath();ink.arc(0,0,r,0,Math.PI*2);ink.stroke()
+    }
+    ink.fillText('D&B',0,19)
+    for(const y of [-50,48]){
+      ink.beginPath()
+      ink.moveTo(0,y-18);ink.lineTo(7,y);ink.lineTo(0,y+18);ink.lineTo(-7,y);ink.fill()
+      for(const x of [-1,1])ink.fillRect(x*16,y-1,x*27,2)
+    }
+    ink.translate(-1,-3)
+  }
+  ink.restore()
+  ink.filter='blur(8px)'
+  ink.fillStyle='#160b07c7'
+  ink.fillRect(233,835,294,95)
+  const map=new T.CanvasTexture(c)
+  map.colorSpace=T.SRGBColorSpace
+  map.anisotropy=4
+  const hide=new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:.00085,roughness:.79})
+  hide.name='bench-leather'
+  rounded(frame,0x391e14,-.335,.9106,-.521,1.086,.0052,.726,.0022)
+  shape(frame,new T.PlaneGeometry(1.08,.72),hide,-.335,.9134,-.521).rotation.x=-Math.PI/2
+  for(const x of [-.85,.18])for(const z of [-.856,-.186])screw(frame,x,.914,z,.006,'y',x+z,bright)
+}
+
+function cartridgeBlock(frame){
+  // The six rounds sit in brass-lined wells in an oak block.
+  rounded(frame,timber(0xc69b6b),-.608,.924,-.267,.2,.022,.062,.004)
+  for(const z of [-.292,-.242])box(frame,umber,-.608,.935,z,.188,.001,.002)
+  for(let i=0;i<6;i++){
+    const x=-.68+i*.029,z=-.267
+    rod(frame,umber,x,.935,z,.0118,.002,'y',24)
+    rod(frame,deep,x,.936,z,.0101,.001,'y',24)
+    turn(frame,bright,x,.931,z,'y',[[0,.009],[.025,.009],[.026,.008],[.029,.008],[.03,.007]],20)
+    turn(frame,nickel,x,.961,z,'y',[[0,.007],[.005,.007],[.009,.006],[.012,.003],[.012,0]],20)
+  }
+}
 
 // A low bench in front of the player. A fresh squeeze by a grip picks it up.
 export function workbench(world,models,mount){
@@ -12,32 +102,41 @@ export function workbench(world,models,mount){
   }
   for(let i=0;i<6;i++)box(frame,timber(i%2?0xe6b184:0xdbaa82),-.355,.878,-.214-i*.134,1.21,.06,.132)
   box(frame,timber(0x936340),-.355,.8,-.211,1.17,.102,.056)
-  box(frame,0x44332a,-.335,.911,-.533,1.08,.005,.694)
-  for(let i=0;i<6;i++)rod(frame,brass,-.674+i*.029,.938,-.301,.009,.05,'y',14)
-  batch(frame,false)
+  benchMat(frame)
+  cartridgeBlock(frame)
   // Bake a soft contact shadow into a small transparent plane per resting prop.
-  function shadow(stand,rifle){
+  function shadow(stand,mode){
+    const rifle=mode===3
     const c=document.createElement('canvas')
     c.width=rifle?768:256
-    c.height=rifle?150:480
+    c.height=rifle?230:480
     const ink=c.getContext('2d')
-    ink.filter='blur(8px)'
-    ink.fillStyle='rgba(12,6,3,.78)'
+    ink.filter='blur(6px)'
+    ink.fillStyle='rgba(12,6,3,.84)'
+    ink.shadowColor='rgba(14,6,3,.62)'
+    ink.shadowBlur=10
+    ink.shadowOffsetX=-6
+    ink.shadowOffsetY=10
     if(rifle){
-      ink.fillRect(22,52,481,33)
+      ink.fillRect(18,62,392,25)
       ink.beginPath()
-      ink.moveTo(391,55);ink.lineTo(522,58);ink.lineTo(736,103)
-      ink.lineTo(742,145);ink.lineTo(500,95);ink.lineTo(391,85);ink.fill()
+      ink.moveTo(405,52);ink.lineTo(512,58);ink.lineTo(590,93);ink.lineTo(727,116)
+      ink.lineTo(726,191);ink.lineTo(506,97);ink.lineTo(405,96);ink.fill()
     }else{
+      const heel=mode===4?410:430
       ink.fillRect(167,81,24,226)
-      ink.fillRect(151,259,50,73)
+      ink.fillRect(151,259,50,82)
       ink.beginPath()
-      ink.moveTo(152,318);ink.lineTo(181,351);ink.lineTo(86,379);ink.lineTo(79,326);ink.fill()
+      ink.moveTo(151,328);ink.lineTo(181,348)
+      ink.quadraticCurveTo(154,heel-12,79,heel)
+      ink.lineTo(79,heel-49)
+      ink.quadraticCurveTo(142,heel-45,151,328);ink.fill()
     }
     const mat=new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false})
-    const shade=new T.Mesh(new T.PlaneGeometry(rifle?1.12:.238,rifle?.205:.45),mat)
+    const shade=new T.Mesh(new T.PlaneGeometry(rifle?1.15:.238,rifle?.31:.45),mat)
     shade.rotation.x=-Math.PI/2
-    shade.position.set(rifle?-.18:-.047,.915-stand.position.y,rifle?-.045:-.133)
+    shade.position.set(rifle?-.18:-.047,.915-stand.position.y,rifle?.02:-.133)
+    shade.raycast=()=>{} // Only the prop and plaque can be selected.
     stand.add(shade)
     return shade
   }
@@ -49,17 +148,28 @@ export function workbench(world,models,mount){
     display.position.z=-.048
     if(mode===3)display.rotation.y=Math.PI/2
     stand.add(display)
-    const label=card(stand,0,.919-stand.position.y,.123,.251,.049,(ctx,w,h)=>{
-      ctx.fillStyle='#281d16'
+    const labelZ=mode===3?.123:.116
+    rounded(frame,umber,x,.9158,z+labelZ,.255,.0048,.052,.002)
+    for(const side of [-1,1])screw(frame,x+side*.115,.919,z+labelZ,.004,'y',side*.43,bright)
+    const label=card(stand,0,.9185-stand.position.y,labelZ,.251,.049,(ctx,w,h)=>{
+      const stain=ctx.createLinearGradient(0,0,0,h)
+      stain.addColorStop(0,'#4e372a')
+      stain.addColorStop(1,'#21160f')
+      ctx.fillStyle=stain
       ctx.fillRect(0,0,w,h)
-      ctx.fillStyle='#eed19a'
-      ctx.font='bold 114px Georgia'
+      ctx.strokeStyle='#c3985e'
+      ctx.lineWidth=6
+      ctx.strokeRect(9,9,w-18,h-18)
+      ctx.font='bold 104px Georgia'
       ctx.textAlign='center'
-      ctx.fillText(['TOP BREAK','','','LEVER RIFLE','SIDE GATE'][mode],w/2,h*.7,w*.93)
+      ctx.fillStyle='#f4d8a0'
+      ctx.fillText(['TOP BREAK','','','LEVER RIFLE','SIDE GATE'][mode],w/2,h*.69,w*.82)
     })
     label.rotation.x=-Math.PI/2
-    return {stand,display,mode,shade:shadow(stand,mode===3)}
+    label.material.map.anisotropy=4
+    return {stand,display,mode,shade:shadow(stand,mode)}
   })
+  batch(frame,false)
   let wasHeld=true
   function select(point,held,current){
     const fresh=held && !wasHeld

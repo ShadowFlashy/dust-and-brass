@@ -1,3 +1,4 @@
+import {makeBottles} from './bottles.js'
 import {canPaint,metal,timber} from './surfaces.js'
 import * as T from 'three'
 import {batch,group,rod,shape,brass,ink} from './art.js'
@@ -5,6 +6,7 @@ import {radiusOnPlate} from './rules.js'
 
 // Four cans share the same simple flight: a sideways kick and constant gravity.
 export function makeSandbox(world,plates,gun,cylinder){
+  const bottles=makeBottles(world)
   const rack=group(world), label=canPaint(), tin=metal(0xc9c9c5)
   const cans=[-2.32,-.79,.79,2.32].map(x=>{
     const y=.96,z=-5.32
@@ -49,37 +51,44 @@ export function makeSandbox(world,plates,gun,cylinder){
     portRing.position.copy(world.worldToLocal(port.getWorldPosition(new T.Vector3())))
     portRing.position.z+=.012
   }
-  function reset(free){
+  function reset(free,glass){
+    bottles.reset(glass)
     rack.visible=free
     waitRelease=carrying=loader.visible=socket.visible=cartridge.visible=portRing.visible=false
     cylinder.position.x=0
-    for(const item of objects){
+    for(const item of cans){
+      item.face.scale.setScalar(1)
       item.hit=null
       item.face.rotation.set(0,0,0)
       item.face.position.set(item.x,item.y,item.z)
     }
   }
   function find(ray,cansOnly=false){
+    const bottle=!cansOnly && bottles.find(ray)
+    if(bottle)return bottle
     for(const item of objects){
-      if(item.hit!==null || (cansOnly && !item.can)) continue
-      const radius=radiusOnPlate(ray.origin,ray.direction,item)
+      if((item.can && item.hit!==null) || (cansOnly && !item.can)) continue
+      const radius=item.hitTest?item.hitTest(ray):radiusOnPlate(ray.origin,ray.direction,item)
       if(radius<=1) return {item,radius:item.can ? .5 : radius}
     }
     return {radius:Infinity}
   }
   function animate(t,open,leftHanded,vr,gate){
-    for(const item of objects){
+    bottles.animate(t)
+    for(const item of cans){
       if(item.hit===null)continue
       const s=(t-item.hit)/1000
-      if(item.can){
-        const air=Math.min(s,.94)
-        item.face.position.set(item.x+Math.sign(item.x)*air*.74,Math.max(.17,item.y+3.7*air-4.905*air*air),item.z-air*1.95)
-        item.face.rotation.x=air*8.35
-      } else item.face.rotation.x=-1.42*Math.sin(Math.min(1,s/.85)*Math.PI)
-      if(s>=(item.can?2.2:.85)){
-        item.hit=null
+      const air=Math.min(s,.93)
+      const bounce=Math.max(0,Math.min(.22,s-.93))
+      item.face.position.set(item.x+Math.sign(item.x)*(air*.74+bounce*.38),
+        Math.max(.155,item.y+3.7*air-4.905*air*air)+4.905*bounce*(.22-bounce),item.z-air*1.95-bounce*.49)
+      item.face.rotation.x=air*8.35+bounce*.4
+      if(s>1.75)item.face.scale.setScalar(1-T.MathUtils.smoothstep(s,1.75,1.98))
+      if(s>=1.98){
         item.face.rotation.x=0
         item.face.position.set(item.x,item.y,item.z)
+        item.face.scale.setScalar(T.MathUtils.smoothstep(s,1.98,2.2))
+        if(s>=2.2)item.hit=null
       }
     }
     const sign=leftHanded?1:-1
@@ -111,5 +120,5 @@ export function makeSandbox(world,plates,gun,cylinder){
     }
     return gateMode?'Bring the cartridge to the side gate':'Bring the loader to the open cylinder'
   }
-  return {reset,find,animate,reloadHand}
+  return {reset,find,animate,reloadHand,smash:bottles.smash}
 }

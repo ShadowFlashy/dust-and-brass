@@ -1,6 +1,6 @@
 // Preload local CC0 recordings. No sound is started before a user gesture.
 const clips={}
-for(const key of ['pistol','report','hammer','release','lever','insert','can','plate','bell','wind','crank']){
+for(const key of ['pistol','report','hammer','release','lever','insert','can','plate','bell','wind','crank','glass','glass2']){
   clips[key]=fetch('assets/'+key+'.mp3').then(r=>r.arrayBuffer()).catch(()=>null)
 }
 let audio,master
@@ -44,7 +44,13 @@ export const bell=()=>play('bell',.43,.93)
 export const insert=()=>play('insert',.65,1.13)
 export const lever=()=>play('lever',.66,.86)
 export const crank=()=>play('crank',.26,1.15,.42)
-export function shot(points,mode=0,can=false,x=0){
-  play(mode===0?'pistol':'report',mode===2?.46:.67,(mode===3?.79:.96)+Math.random()*.085,mode===2?.22:0)
-  if(points)play(can?'can':'plate',.66,points===15?1.25:.98,x/5,.085)
+export function shot(points,mode=0,can=false,x=0,bottle=false){
+  play(mode<=1?'pistol':'report',mode===2?.46:.67,(mode===3?.79:.96)+Math.random()*.085,mode===2?.22:0)
+  if(!points)return
+  if(bottle){
+    // Let the crack cut through the report, followed by loose pieces landing.
+    const pan=x/2.6
+    play('glass',.91,.92+Math.random()*.17,pan,.063)
+    play('glass2',.47,.84+Math.random()*.22,pan*.59,.145)
+  }else play(can?'can':'plate',.66,points===15?1.25:.98,x/5,.085)
 }

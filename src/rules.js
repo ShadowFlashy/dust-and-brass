@@ -53,6 +53,11 @@ export class Round {
     return true
   }
   get target() { return order[this.shots.length] }
+  // Match the study measure even if the player pauses after cocking.
+  shotSpan(now) {
+    if(!this.shots.length)return 0
+    return (this.shots[5]?.ms ?? Math.round(this.elapsed(now)))-this.shots[0].ms
+  }
   elapsed(now) { return this.start === null ? 0 : (this.finish ?? now) - this.start }
 
   // Pulling part way moves the model. A full pull locks it back.

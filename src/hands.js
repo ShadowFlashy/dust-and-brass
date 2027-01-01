@@ -1,3 +1,5 @@
+import {closeGrip,gripPose} from './grips.js'
+import {sleeve} from './sleeve.js'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {estimateCurls,indexFeed} from './fingers.js'
@@ -36,6 +38,21 @@ export function glove(parent,side){
   const root=new T.Group()
   parent.add(root)
   const sign=side==='right'?1:-1
+  // The grips run across the palm in wrist space. After the bones bend,
+  // keep the soft leather outside the grip, including between thumb and
+  // index. A zero radius leaves unheld hands and live joint data alone.
+  const contact=new T.Vector4(0,0,0,0)
+  const gloveMaterial=leather.clone()
+  gloveMaterial.onBeforeCompile=shader=>{
+    shader.uniforms.contact={value:contact}
+    shader.vertexShader='uniform vec4 contact;\n'+shader.vertexShader.replace(
+      '#include <skinning_vertex>',`#include <skinning_vertex>
+      if(contact.z>0.0 && abs(transformed.x)<contact.w){
+        vec2 delta=transformed.yz-contact.xy;
+        float d=length(delta);
+        if(d<contact.z)transformed.yz+=delta*(contact.z/max(0.00001,d)-1.0);
+      }`)
+  }
   const bones=[],curls=[0,0,0,0,0],rest=[],base=[]
   const tracked=Array.from({length:25},()=>new T.Matrix4())
   const toLocal=new T.Matrix4()
@@ -49,7 +66,7 @@ export function glove(parent,side){
     if(skin.bones[0].name!=='wrist')order.reverse()
     const wrist=skin.boneInverses[order[0]]
     const geometry=src.geometry.clone().applyMatrix4(wrist)
-    const mesh=new T.SkinnedMesh(geometry,leather)
+    const mesh=new T.SkinnedMesh(geometry,gloveMaterial)
     mesh.frustumCulled=false
     const positions=[]
     for(const [i,index] of order.entries()){
@@ -90,6 +107,7 @@ export function glove(parent,side){
     }
   }
   function pose(values,dt,weapon=false,pull=0){
+    contact.z=0
     if(!bones.length)return
     for(let i=0;i<25;i++){
       bones[i].position.copy(rest[i])
@@ -121,6 +139,8 @@ export function glove(parent,side){
     }
   }
   function direct(frame,hand,ref,world){
+    contact.z=0
+    root.scale.setScalar(1)
     if(bones.length!==25 || !hand || !frame.getJointPose)return false
     for(let i=0;i<25;i++){
       const joint=hand.get(bones[i].name)
@@ -141,34 +161,35 @@ export function glove(parent,side){
     root.quaternion.copy(item.quaternion)
     root.rotateZ(sign*roll)
   }
-  return {root,pose,direct,attach}
+  function hold(kind,prop,part,live,press){
+    if(kind==='forearm')contact.set(-.052,-.061,.022,.16)
+    if(kind==='crank' || kind==='steady')contact.set(-.049,-.062,kind==='crank'?.0215:.020,.057)
+    gripPose(root,sign,kind,prop,part)
+    closeGrip(bones,rest,sign,kind,live,press,part.rotation.x)
+  }
+  return {root,pose,direct,attach,hold}
 }
 
-export function makeHands(world){
+export function makeHands(world,mount,repeater){
   const feed=indexFeed()
   const pair={left:glove(world,'left'),right:glove(world,'right')}
-  // A short folded sleeve continues the desktop support arm past the
-  // camera edge. Tracked mode keeps the wrist free to move independently.
-  const seam=[[.027,.026],[.033,.036],[.045,.036],[.052,.04],[.061,.042],[.069,.041],
-    [.08,.045],[.091,.045],[.113,.042],[.13,.05],[.144,.051],[.16,.048],[.19,.054],[.28,.055]]
-  const sleeve=new T.Mesh(new T.LatheGeometry(seam.map(([y,r])=>new T.Vector2(r,y)),24),
-    new T.MeshStandardMaterial({color:0x394553,roughness:.93}))
-  sleeve.geometry.rotateX(Math.PI/2)
-  const vertices=sleeve.geometry.attributes.position
-  for(let i=0;i<vertices.count;i++){
-    const t=Math.max(0,vertices.getZ(i)-.03)
-    const fold=1+.046*Math.cos(160*t+vertices.getX(i)*55)*Math.min(t*25,1)
-    vertices.setXYZ(i,vertices.getX(i)*fold-t*.94,vertices.getY(i)*fold-t*.89,vertices.getZ(i))
-  }
-  sleeve.geometry.computeVertexNormals()
-  sleeve.visible=false
-  world.add(sleeve)
+  const arms={left:sleeve(world,-1),right:sleeve(world,1)}
+  const head=new T.Vector3(),right=new T.Vector3(),viewQ=new T.Quaternion(),handle=new T.Vector3()
   const anchor=new T.Object3D()
   let mode=''
-  function hide(){sleeve.visible=false;for(const hand of Object.values(pair))hand.root.visible=false}
+  function hide(){arms.left.hide();arms.right.hide();for(const hand of Object.values(pair))hand.root.visible=false}
   function update(frame,t,dt,gun,round,leftHanded,setPose,stroke,lever,stowed,frameReference){
     hide()
     if(!frame || frame.session.visibilityState!=='visible')return
+    const viewer=frame.getViewerPose(frameReference)
+    if(!viewer)return
+    head.copy(viewer.transform.position)
+    world.worldToLocal(head)
+    // Locate the shoulders behind the viewer even when looking sideways.
+    viewQ.copy(viewer.transform.orientation).premultiply(world.quaternion.clone().invert())
+    right.set(1,0,0).applyQuaternion(viewQ)
+    right.y=0
+    right.normalize()
     const sources=Array.from(frame.session.inputSources)
     const type=[]
     for(const side of ['left','right']){
@@ -181,6 +202,7 @@ export function makeHands(world){
       const fingers=items.find(s=>s.hand)
       if(fingers && hand.direct(frame,fingers.hand,frameReference,world)){
         hand.root.visible=true
+        arms[side].follow(hand.root,head,right)
         type.push('Joints')
         continue
       }
@@ -188,21 +210,23 @@ export function makeHands(world){
       const raw=feed.read(side,t)
       const c=raw?.slice()??estimateCurls(input.gamepad)
       type.push(raw?'Index':'Estimated')
+      const braced=round.mode===3 && lever.origin && !round.open && !stowed
+      const crank=side==='right' && round.mode===2 && round.previous!==null && !round.needsStick
+      const steady=side==='left' && round.mode===2 && input.gamepad?.buttons[1]?.value>.6 &&
+        handle.set(-.082,-.011,.166).applyQuaternion(mount.rig.quaternion).add(mount.rig.position).distanceTo(anchor.position)<.149
+      hand.root.visible=true
+      hand.root.scale.setScalar(1)
+      if(crank || steady || (holding && round.mode===3) || (!dominant && braced)){
+        hand.pose(c,dt)
+        if(crank || steady)hand.hold(crank?'crank':'steady',mount.rig,mount.crank,raw)
+        else hand.hold(holding?'lever':'forearm',gun,repeater.lever,raw,Math.max(stroke,c[1]))
+        arms[side].follow(hand.root,head,right)
+        continue
+      }
       if(holding){
-        const rifle=round.mode===3
-        hand.attach(gun,rifle?.034:.029,rifle?-.077:-.058,rifle?.111:round.mode===4?.108:.126)
-        if(rifle){
-          hand.root.translateZ(-lever.travel*.091)
-          hand.root.translateX(lever.travel*.044*(leftHanded?-1:1))
-          hand.root.rotateY((leftHanded?-1:1)*lever.travel*.44)
-        }
-        // Keep contact when the browser only supplies buttons. Real curls
-        // stay independent so a player can lift just their ring finger.
+        hand.attach(gun,.029,-.058,round.mode===4?.108:.126)
         if(!raw)for(let f=2;f<5;f++)c[f]=.94+.06*c[f]
         c[1]=Math.max(c[1],stroke)
-      }else if(!dominant && round.mode===3 && lever.origin){
-        hand.attach(gun,.014,-.068,-.192,-Math.PI*.885)
-        if(!raw)for(let f=1;f<5;f++)c[f]=.64
       }else{
         // Grip space centres the palm. Target ray space points along
         // an extended finger, even when grip axes differ across devices.
@@ -212,31 +236,32 @@ export function makeHands(world){
         }
         hand.attach(anchor,.02,-.01,.075,-1.15)
       }
-      hand.root.visible=true
+      arms[side].follow(hand.root,head,right)
       const hammer=holding && [0,4].includes(round.mode)
       hand.pose(c,dt,holding,hammer?Math.min(1,Math.max(0,input.gamepad?.axes?.[3]||0)/.72):0)
     }
     mode=[...new Set(type)].join(' + ')
   }
-  function desktop(gun,round,stroke,dt,elapsed,lever){
+  function desktop(gun,round,stroke,dt,elapsed){
+    hide()
     const hand=pair.right,support=pair.left
     hand.root.visible=gun.visible && round.mode!==2
-    support.root.visible=hand.root.visible && round.mode===3 && !round.open
-    sleeve.visible=support.root.visible
     if(!hand.root.visible)return
+    hand.root.scale.setScalar(1)
     if(round.mode===3){
-      hand.attach(gun,.034,-.077-.044*lever,.111-.091*lever)
-      hand.root.rotateY(lever*.5)
       hand.pose([.2,stroke,.94,.96,.96],dt,true)
-      support.attach(gun,.014,-.068,-.192,-Math.PI*.885)
+      hand.hold('lever',gun,repeater.lever,null,stroke)
+      support.root.visible=!round.open
       support.pose([.56,.64,.65,.66,.67],dt)
-      sleeve.position.set(-.014,-.068,-.192).applyQuaternion(gun.quaternion).add(gun.position)
-      sleeve.quaternion.copy(gun.quaternion)
+      support.hold('forearm',gun,repeater.lever)
+      arms.left.follow(support.root)
+      arms.right.follow(hand.root)
       return
     }
     hand.attach(gun,.029,-.058,round.mode===4?.108:.126)
     const press=round.cocked?T.MathUtils.smoothstep(elapsed,0,85)*(1-T.MathUtils.smoothstep(elapsed,150,276)):0
     hand.pose([.22,stroke,.97,.96,.96],dt,true,press)
+    arms.right.follow(hand.root)
   }
   return {hide,update,desktop,get mode(){return mode},start(){feed.start()},stop(){feed.stop();hide();mode=''}}
 }

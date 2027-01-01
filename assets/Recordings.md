@@ -13,3 +13,5 @@ These sound effects are trimmed and levelled excerpts of [CC0](https://creativec
 - [crank.mp3 · Rudmer_Rotteveel #591529](https://freesound.org/people/Rudmer_Rotteveel/sounds/591529/)
 - [bell.mp3 · AlaskaRobotics #221515](https://freesound.org/people/AlaskaRobotics/sounds/221515/)
 - [wind.mp3 · craigsmith #438869](https://freesound.org/people/craigsmith/sounds/438869/)
+- [glass.mp3 · Bottle Smash · MegaPenguin13 #118198](https://freesound.org/people/MegaPenguin13/sounds/118198/)
+- [glass2.mp3 · Hammer and Bottle Smash FF198 · martinimeniscus #164540](https://freesound.org/people/martinimeniscus/sounds/164540/)

@@ -87,28 +87,57 @@ function scuff(c,n,amount){
 export function targetPaint(){
   const map=paint(768,(c,n)=>{
     c.translate(n/2,n/2)
-    for(const [j,r] of [1,.963,.77,.59,.4,.23].entries()){
-      c.beginPath()
-      c.arc(0,0,r*n/2,0,Math.PI*2)
-      c.fillStyle=j===0?'#372f29':j%2?'#b53e27':'#efe2c4'
-      c.fill()
+    const circle=(r,fill)=>{
+      c.fillStyle=fill
+      c.beginPath();c.arc(0,0,r*n/2,0,Math.PI*2);c.fill()
     }
-    for(let i=0;i<2700;i++){
+    const red='#c13e28',cream='#ffedc5'
+    circle(1,'#282826')
+    circle(.978,'#977f63')
+    circle(.963,'#3f352b')
+    for(const [j,r] of [.938,.768,.585,.408,.23].entries()){
+      // Slightly feather the painted edges with a darker undercoat.
+      circle(r+.004,'#7b482c')
+      circle(r,j%2?cream:red)
+      circle(r-.009,j%2?'#f9e9c8':'#d6462e')
+    }
+    c.save()
+    c.beginPath();c.arc(0,0,n*.47,0,Math.PI*2);c.clip()
+    for(let i=0;i<320;i++){
+      c.fillStyle=i%3?'#3e2f2010':'#fff1c21c'
+      c.fillRect(-n/2,rand()*n-n/2,n,.4+rand()*1.8)
+    }
+    // Chipped enamel clusters close to the rim and shallow tool scratches.
+    for(let i=0;i<980;i++){
       const a=rand()*Math.PI*2
-      const r=n/2*(i%3?1-rand()**2*.09:rand())
-      const s=.5+rand()**4*5
-      c.fillStyle=i%4?'#352c24a0':'#b7926799'
-      c.fillRect(Math.cos(a)*r,Math.sin(a)*r,s,s*.8)
+      const r=n*.475*(i%4?1-rand()**4*.22:rand())
+      const s=.45+rand()**5*5
+      const x=Math.cos(a)*r,y=Math.sin(a)*r
+      c.fillStyle='#ffedc59a';c.fillRect(x,y+1,s*1.6,s)
+      c.fillStyle=i%4?'#4b3b32ae':'#736857e6'
+      c.fillRect(x,y,s*1.45,s)
+      if(s>3)for(let k=0;k<8;k++)c.fillRect(x+rand()*16-8,y+rand()*14-7,1+rand()*3,2)
     }
+    c.restore()
     c.translate(-n/2,-n/2)
-    scuff(c,n,42000)
+    scuff(c,n,31000)
     const edge=c.createRadialGradient(n/2,n/2,n*.27,n/2,n/2,n*.5)
     edge.addColorStop(0,'#1d110700')
-    edge.addColorStop(1,'#1d110744')
+    edge.addColorStop(.8,'#1d11071b')
+    edge.addColorStop(1,'#1d11076f')
     c.fillStyle=edge
     c.fillRect(0,0,n,n)
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4+Math.PI/8,x=n*(.5+.431*Math.cos(a)),y=n*(.5+.431*Math.sin(a))
+      const pin=c.createLinearGradient(x,y-8,x,y+9)
+      pin.addColorStop(0,'#ffe9b7');pin.addColorStop(.45,'#ad9d85');pin.addColorStop(1,'#584235')
+      c.fillStyle='#4d2e23'
+      c.beginPath();c.arc(x,y+1,9,0,Math.PI*2);c.fill()
+      c.fillStyle=pin
+      c.beginPath();c.arc(x,y,7,0,Math.PI*2);c.fill()
+    }
   })
-  return new T.MeshStandardMaterial({map,metalness:.18,roughness:.68})
+  return new T.MeshStandardMaterial({map,metalness:.1,roughness:.66})
 }
 export function canPaint(){
   const map=paint(512,(c,n)=>{

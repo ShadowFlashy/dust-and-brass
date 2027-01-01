@@ -151,7 +151,7 @@ export function inspection(renderer,range){
       // of the lift, matching the removable stick used on the range.
       const turn=Math.min(1,cycle/.76)
       const lift=T.MathUtils.smoothstep(cycle,.76,.875)-T.MathUtils.smoothstep(cycle,.89,1)
-      mount.turn(turn*2*Math.PI)
+      mount.turn(-turn*2*Math.PI)
       mount.magazine.count(cycle<.88?12-Math.floor(turn*10):12)
       mount.magazine.root.position.y=.103+.087*lift
       $('motion').textContent=cycle<.76?'Crank  /  rotating barrels and feed':cycle<.88?'Lift the stick':'Seat the fresh stick'

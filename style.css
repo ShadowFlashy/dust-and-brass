@@ -105,4 +105,9 @@ a{color:var(--gold)}
 #digits input{width:100%;margin:4px 0;pointer-events:auto;accent-color:#e5c08b}
 #glove{min-width:60px}
 @media(min-width:981px){#dial{right:1.5%;bottom:16%;width:clamp(110px,9vw,145px)}}
+/* Keep transient hit feedback away from the study arrow and target faces. */
+#toast:not(:empty){top:calc(3.4% + 74px);font:600 17px Georgia,serif;color:#ffdfa4;background:#211914ed;border-radius:3px;padding:4px 13px;white-space:nowrap}
+body:has(#toast:not(:empty)) #play{visibility:hidden}
+@media(max-width:780px){#toast:not(:empty){top:138px;font-size:14px}}
+@media(max-height:600px){#toast:not(:empty){top:62px;font-size:13px}}
 

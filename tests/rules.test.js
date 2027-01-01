@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Round,radiusOnPlate,step} from '../src/rules.js'
-import {readPad,crankAngle,ThumbMotion} from '../src/controls.js'
+import {readPad,crankAngle,dialAngle,ThumbMotion} from '../src/controls.js'
 
 test('partial thumb travel moves the hammer but cannot fire',()=>{
   const r=new Round()
@@ -210,4 +210,33 @@ test('Index stream is opt-in, per hand and drops stale samples',()=>{
     delete globalThis.location
     delete globalThis.EventSource
   }
+})
+
+test('only moving the support hand cannot cycle the rifle',()=>{
+  const lever=new LeverCycle(), rear={x:0,y:0,z:0}
+  const front=z=>({x:0,y:0,z})
+  assert.equal(lever.sample(rear,front(-.32),true),'grip')
+  assert.equal(lever.sample(rear,front(-.21),true),undefined)
+  assert.equal(lever.travel,0)
+  assert.equal(lever.sample(rear,front(-.32),true),undefined)
+  assert.equal(lever.forward,false)
+})
+
+test('clockwise dial and hand moving forward at the top agree',()=>{
+  const top=dialAngle(0,-1), forward=dialAngle(1,0)
+  assert.equal(forward-top,-Math.PI/2)
+  assert.equal(forward,crankAngle({x:.055,y:0,z:-.13},true,top,true))
+})
+
+test('the comparison excludes any wait before the first shot and stops at six',()=>{
+  const r=new Round()
+  r.thumb(1,100)
+  assert.equal(r.shotSpan(5100),0)
+  for(let i=0;i<6;i++){
+    const t=5100+800*i
+    r.thumb(0,t-100);r.thumb(1,t-50)
+    r.pull(0,t)
+  }
+  assert.equal(r.elapsed(10300),9000)
+  assert.equal(r.shotSpan(10300),4000)
 })

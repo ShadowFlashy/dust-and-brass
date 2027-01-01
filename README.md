@@ -2,13 +2,13 @@
 
 [Play the sandbox](https://shadowflashy.github.io/dust-and-brass/) · [Open the six-shot study](https://shadowflashy.github.io/dust-and-brass/?study) · WebXR and desktop
 
-![The Western range with four cans and five swinging targets](assets/range.png)
+![The Western range with four breakable bottles, four cans and five swinging targets](assets/range.png)
 
 ## One range, four events
 
 Aim at a hanging sign and pull the trigger or click it. In VR you can also touch the four buttons on your left. Select an event again to restart. The player stays in the same place.
 
-- **Sandbox** gives you unlimited time to ring the plates and knock cans off barrels. Look down at the bench for the two revolvers and the lever rifle. The Gatling sits to your right on a tripod.
+- **Sandbox** gives you unlimited time to shatter glass bottles, ring the hinged steel plates and knock cans off barrels. The plates keep marks until reset and can be hit again as they swing. Bottles return after just under three seconds. Look down at the bench for the two revolvers and the lever rifle. The Gatling sits to your right on a tripod.
 - **Study** sends you through six shots in a fixed order. The gold ring moves on each shot, including misses. A hit scores 10, a bullseye 15. Use Revolver and Quick shot to compare the extra thumb movement. Reloading is disabled.
 - **Tin Rush** gives you 30 seconds to hit cans. Consecutive hits raise the multiplier up to 3×. A miss breaks the streak.
 - **Duel** puts you up against a wooden outlaw for five bouts. Start with your aiming hand at your hip, or your pointer in the lower third. Hold low until the bell and **DRAW!** cue. Hit the chest before the time runs out. An early raise loses a bout. The window gets shorter each time. This event uses Quick shot.
@@ -48,6 +48,8 @@ Check the VR board while opening and closing one finger at a time.
 | INDEX | The local helper received five active finger curls from [SteamVR Skeletal Input](https://github.com/ValveSoftware/openvr/wiki/SteamVR-Skeletal-Input). The glove bends each digit separately. |
 | ESTIMATED | The browser supplied controller buttons and axes. The trigger moves the index finger, thumb controls move the thumb and squeeze animates the other three fingers together. |
 
+On the rifle and crank, the glove follows the moving handle and the fingers bend into a fitted grip. The sleeve follows an estimated elbow and shoulder. The Index helper can relax fingers around the handles. The three fingers inside the lever stay constrained. Direct joint poses follow the supplied hand data and may intersect virtual objects.
+
 Use the controllers for the game actions. A stick pull cocks the hammer in every tracking mode. If the board stays on Estimated, check the exact local address including `?index`, the controller connection and the launcher window. A SteamVR curl is a bend amount, so the glove approximates knuckle angles. A desktop preview under **Inspect → Glove** has five independent sliders.
 
 The optional helper starts with the local VR session. It sends curls over a loopback-only connection, ignores estimated-only skeletons and stops when the last connection closes. Stale readings expire after 250 ms. Curls are never written to the Study log or sent to GitHub.
@@ -56,9 +58,9 @@ The optional helper starts with the local VR session. It sends curls over a loop
 
 ## Session log
 
-Select the bar chart after playing. Only completed Study rounds stay in this tab until refresh or close. Export CSV before leaving. The game sends no measurements to a server. The timer starts at the first full cock, attempted trigger pull or crank travel beyond 0.08 radians. It stops at shot six. A dry trigger counts as an early pull without using a round. The log distinguishes desktop and VR input.
+Select the bar chart after playing. Only completed Study rounds stay in this tab until refresh or close. Export CSV before leaving. The game sends no measurements to a server. The HUD, results and log compare shots 1–6. The CSV keeps a separate `duration_ms` that begins with the first full cock, attempted trigger pull or crank travel beyond 0.08 radians. Both measures stop at shot six. A dry trigger counts as an early pull without using a round. The log distinguishes desktop and VR input.
 
-The CSV also records the first-to-sixth shot interval in milliseconds for comparisons with the same starting event. For revolver strokes captured across multiple VR frames, the game records the number of usable strokes and their mean change in aim, in degrees. This is the angle between the controller directions near the start of the pull and at lock. It includes deliberate aiming. A blank mean means no measurable strokes. No raw hand positions are exported.
+Compare `first_to_sixth_ms` between the two revolver modes. It measures the five intervals after the first shot. Use the same input and hand on both runs. For revolver strokes captured across multiple VR frames, the game records the number of usable strokes and their mean change in aim, in degrees. This is the angle between the controller directions near the start of the pull and at lock. It includes deliberate aiming. A blank mean means no measurable strokes. No raw hand positions are exported.
 
 ## Run locally
 
@@ -75,7 +77,9 @@ Use Node.js 22 and npm. Run `npm ci`, then `npm test` and `npm run build` after 
 - [controls.js](src/controls.js) maps WebXR controller values and checks crank and lever movements. [main.js](src/main.js) connects desktop input and XR poses to the same rules and session log.
 - [art.js](src/art.js) and [contours.js](src/contours.js) define shared shapes. [rifle.js](src/rifle.js) animates the lever, hammer and slide. [gatling.js](src/gatling.js) keeps the tripod still as the cradle turns, the barrels rotate and the visible stack drops. [revolver.js](src/revolver.js) builds and animates the two revolvers. [prop-finishes.js](src/prop-finishes.js) generates the wood grain, steel finishes and scrollwork. [inspect.js](src/inspect.js) previews copies with their own camera. [surfaces.js](src/surfaces.js) handles textures and [sound.js](src/sound.js) plays the [CC0 recordings from Freesound](assets/Recordings.md).
 
-[hands.js](src/hands.js) animates the gloves. [fingers.js](src/fingers.js) checks the source values. Tests include desktop play and a stereo session with simulated controllers using [IWER](https://meta-quest.github.io/immersive-web-emulation-runtime/getting-started.html). Physical mapping, reach, comfort and vibration depend on the target hardware.
+[targets.js](src/targets.js) transforms the ray into the moving plate’s coordinates. [bottles.js](src/bottles.js) checks the bottle profile, scatters glass and handles the reset. [effects.js](src/effects.js) shares a particle pool across rapid hits.
+
+[hands.js](src/hands.js), [grips.js](src/grips.js) and [sleeve.js](src/sleeve.js) animate the gloves and cuffs. [fingers.js](src/fingers.js) checks the source values. Tests include desktop play and a stereo session with simulated controllers using [IWER](https://meta-quest.github.io/immersive-web-emulation-runtime/getting-started.html). Physical mapping, reach, comfort and vibration depend on the target hardware.
 
 ## References and credits
 
