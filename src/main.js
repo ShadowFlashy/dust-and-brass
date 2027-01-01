@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {Round, names, order, radiusOnPlate} from './rules.js'
-import {readPad, crankAngle} from './controls.js'
+import {readPad, crankAngle, ThumbMotion} from './controls.js'
 import {group,ball,card,revolver,gatling} from './art.js'
 import {makeRange} from './range.js'
 import * as sound from './sound.js'
@@ -8,6 +8,7 @@ import * as sound from './sound.js'
 const $=id=>document.getElementById(id)
 const view=$('view'), panel=$('panel')
 const renderer=new T.WebGLRenderer({canvas:view,antialias:true,alpha:false})
+const profile=new URLSearchParams(location.search).has('profile')
 renderer.xr.enabled=true
 renderer.xr.setReferenceSpaceType('local')
 renderer.shadowMap.enabled=true
@@ -32,6 +33,7 @@ const records=[]
 let vr=false, align=true, round=new Round(), toastUntil=0, fired=-1000
 let lastTrigger=false, lastLeft=false, lastSwitch=false, lastBoard='', drag=false
 let feedback='', activeSource, endLabel=''
+let leftHanded=false, motion=new ThumbMotion()
 const now=()=>performance.now()
 
 function resize(){
@@ -73,6 +75,7 @@ function updateLabels(){
 }
 function reset(mode=round.mode){
   round=new Round(mode)
+  motion=new ThumbMotion()
   drag=false
   fired=-1000
   feedback=endLabel=$('toast').textContent=''
@@ -84,7 +87,10 @@ function reset(mode=round.mode){
   updateLabels()
 }
 function cock(amount){
-  if(round.thumb(amount,now())){
+  const canMeasure=vr && round.mode===0 && !round.cocked && !round.latched && !round.done
+  const locked=round.thumb(amount,now())
+  if(canMeasure) motion.sample(amount,aim.ray.direction,locked)
+  if(locked){
     sound.click()
     pulse(.18,45)
     updateLabels()
@@ -110,7 +116,11 @@ function fire(){
   updateLabels()
   if(round.done){
     const row={input:vr?'VR':'Desktop',mode:names[round.mode],hits:round.hits,score:round.score,
-      early:round.errors,ms:Math.round(round.elapsed(now())),shots:round.shots.map(s=>s.points).join(' ')}
+      early:round.errors,ms:Math.round(round.elapsed(now())),shots:round.shots.map(s=>s.points).join(' '),
+      hand:vr?(round.mode===2?'Both':leftHanded?'Left':'Right'):'Pointer',
+      span:round.shots[5].ms-round.shots[0].ms,
+      samples:motion.degrees.length,
+      meanAngle:motion.degrees.length?(motion.degrees.reduce((a,b)=>a+b,0)/motion.degrees.length).toFixed(2):''}
     records.push(row)
     endLabel=names[round.mode]+'   •   '+round.hits+'/6 hits   •   '+round.score+' pts   •   '+(row.ms/1000).toFixed(1)+'s'
     if(!vr) results()
@@ -192,6 +202,7 @@ function headset(frame,t){
   const session=frame.session, ref=renderer.xr.getReferenceSpace()
   const head=frame.getViewerPose(ref)
   if(!head || session.visibilityState!=='visible'){
+    motion.start=null
     gun.visible=rig.visible=grip.visible=dot.visible=false
     round.crank(null,t,fire)
     lastTrigger=lastLeft=true
@@ -209,24 +220,26 @@ function headset(frame,t){
   }
   const sources=Array.from(session.inputSources)
   const left=sources.find(s=>s.handedness==='left'), right=sources.find(s=>s.handedness==='right')
-  activeSource=right
   const l=readPad(left?.gamepad), r=readPad(right?.gamepad)
-  const change=Math.abs(l.switchAxis)>.78
-  if(change && !lastSwitch) reset((round.mode+(l.switchAxis>0?1:2))%3)
-  if(round.done && l.trigger && !lastLeft) reset()
-  lastLeft=l.trigger
+  const support=leftHanded?r:l, dominant=leftHanded?l:r
+  const change=Math.abs(support.switchAxis)>.78
+  if(change && !lastSwitch) reset((round.mode+(support.switchAxis>0?1:2))%3)
+  if(round.done && support.trigger && !lastLeft) reset()
+  lastLeft=support.trigger
   lastSwitch=change
   const mounted=round.mode===2
-  const source=mounted?left:right
+  const source=mounted || leftHanded?left:right
+  activeSource=mounted?right:source
   const valid=setPose(frame,source?.targetRaySpace,gun)
   gun.visible=valid && !mounted
   rig.visible=valid && mounted
   grip.visible=mounted && setPose(frame,right?.gripSpace??right?.targetRaySpace,grip)
   dot.visible=false
   if(!valid) {
+    motion.start=null
     round.crank(null,t,fire)
     lastTrigger=true
-    paintBoard('Point the '+(mounted?'left':'right')+' controller at the range',t)
+    paintBoard('Point the '+(mounted || leftHanded?'left':'right')+' controller at the range',t)
     return
   }
   aim.ray.origin.copy(gun.position)
@@ -251,16 +264,17 @@ function headset(frame,t){
     hint=a===null?'Aim left • Grip the crank with your right hand':'Keep gripping • Turn in a circle'
     grip.material.color.setHex(a===null?0xffe6a1:0x59efcb)
   } else {
-    cock(r.pull)
-    if(r.trigger && !lastTrigger) fire()
-    hint=round.mode===1?'Point right • Press trigger':round.cocked?'Locked • Press right trigger':'Pull right stick down • Then press trigger'
+    cock(dominant.pull)
+    if(dominant.trigger && !lastTrigger) fire()
+    const side=leftHanded?'left':'right'
+    hint=round.mode===1?'Aim with '+side+' hand • Press trigger':round.cocked?'Locked • Press '+side+' trigger':'Pull '+side+' stick down • Then press trigger'
   }
-  lastTrigger=r.trigger
+  lastTrigger=dominant.trigger
   paintBoard(hint,t)
 }
 function paintBoard(hint,t) {
   const line=round.done?endLabel:names[round.mode]+'    /    '+round.score+' pts    /    '+(6-round.shots.length)+' left'
-  const note=round.done?'Left trigger to replay':feedback || hint
+  const note=round.done?(leftHanded?'Right':'Left')+' trigger to replay':feedback || hint
   if(lastBoard===line+note) return
   lastBoard=line+note
   board.paint((c,w,h)=>{
@@ -269,7 +283,7 @@ function paintBoard(hint,t) {
     c.textAlign='center'
     c.fillStyle='#ffeaca';c.font='700 54px Barlow, sans-serif';c.fillText(line,w/2,65,w-42)
     c.fillStyle='#ffcb6e';c.font='700 45px Barlow, sans-serif';c.fillText(note,w/2,124,w-42)
-    c.fillStyle='#f9ddad';c.font='700 28px Barlow, sans-serif';c.fillText('LEFT STICK  ◀   CHANGE MODE   ▶',w/2,164,w-42)
+    c.fillStyle='#f9ddad';c.font='700 28px Barlow, sans-serif';c.fillText((leftHanded?'RIGHT':'LEFT')+' STICK  ◀   CHANGE MODE   ▶',w/2,164,w-42)
   })
 }
 $('vr').onclick=async()=>{
@@ -310,11 +324,13 @@ function dialog(label,title,body) {
 function guide(){
   dialog('RANGE GUIDE','How to play',`
     <p>Aim at the <b>gold ring</b>. It moves after every shot. You have six rounds. A hit earns 10 points, a bullseye 15. A premature trigger pull costs time, no ammo.</p>
-    <p><b>Revolver</b> · Pull the right thumbstick down or press A to cock. Release, aim with the right controller and squeeze the trigger. On desktop use Space or right-click, then left-click. On touch, tap twice.</p>
+    <label><input id="southpaw" type="checkbox" ${leftHanded?'checked':''}> Use left hand for Revolver and Quick shot in VR</label>
+    <p><b>Revolver</b> · Pull the aiming stick down or press the first face button to cock. Release, aim and press the trigger. On desktop use Space or right-click, then left-click. On touch, tap twice.</p>
     <p><b>Quick shot</b> · Same range, trigger only.</p>
     <p><b>Gatling</b> · Aim with your left controller. Squeeze the right grip near the handle and circle around the axle. On desktop, click to lock aim and drag around the crank dial. Re-aim between turns.</p>
-    <p>Choose a mode before entering VR. In VR flick the left stick sideways to switch. Left trigger replays a finished round. Switching resets the round. Face forwards when entering.</p>
+    <p>Face forwards when entering VR. Use the other hand (left by default) to switch modes with a sideways stick flick or replay with its trigger after six shots. Switching resets the round. Gatling always uses both hands as described above.</p>
     <nav><button id="resume" class="gold">Back to range</button><button id="showLog">Session log</button></nav>`)
+  $('southpaw').onchange=e=>{leftHanded=e.target.checked}
   $('resume').onclick=()=>panel.close()
   $('showLog').onclick=log
 }
@@ -333,7 +349,7 @@ function log(){
     <nav>${records.length?'<button id="save" class="gold">Download CSV</button>':''}<button id="back">Back to range</button></nav>`)
   $('back').onclick=()=>round.done?reset():panel.close()
   if(records.length) $('save').onclick=()=>{
-    const csv=['input,mode,hits,score,early_pulls,duration_ms,shot_points',...records.map(r=>Object.values(r).join(','))].join('\r\n')
+    const csv=['input,mode,hits,score,early_pulls,duration_ms,shot_points,hand,first_to_sixth_ms,pull_samples,mean_pull_degrees',...records.map(r=>Object.values(r).join(','))].join('\r\n')
     const a=document.createElement('a')
     a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}))
     a.download='dust-and-brass.csv'
@@ -365,4 +381,8 @@ renderer.setAnimationLoop((_,frame)=>{
     if($('time').textContent!==clock) $('time').textContent=clock
   }
   renderer.render(scene,camera)
+  if(profile && !vr){
+    const stats=renderer.info.render
+    $('toast').textContent=stats.calls+' draw calls • '+stats.triangles+' triangles'
+  }
 })

@@ -28,7 +28,13 @@ export function ball(p,c,x,y,z,w,h=w,d=w,sub=0) {
   m.scale.set(w,h,d)
   return m
 }
+const mergeParts=new URLSearchParams(location.search).get('batch')!=='off'
 export function batch(root,shadows=true) {
+  // A repeatable desktop comparison, with the same shadow settings.
+  if(!mergeParts) {
+    root.traverse(m=>{if(m.isMesh) m.castShadow=m.receiveShadow=shadows})
+    return
+  }
   const pieces=[]
   root.updateWorldMatrix(true,true)
   const inverse=root.matrixWorld.clone().invert()
@@ -71,7 +77,7 @@ export function revolver(parent) {
   rod(frame,0x3c4651,0,-.019,-.16,.009,.18,'z')
   box(frame,brass,0,.021,-.257,.005,.012,.014)
   box(frame,brass,0,0,-.042,.048,.077,.105)
-  box(frame,ink,0,.035,-.042,.034,.013,.105)
+  box(frame,ink,0,.035,-.042,.034,.013,.106)
   for(const s of [-1,1]) {
     box(frame,ink,s*.015,.045,.002,.009,.014,.017)
     rod(frame,brass,s*.025,0,-.004,.012,.008,'x')

@@ -18,3 +18,22 @@ export function crankAngle(point,held,angle,attached) {
   if(!attached && gap>.11) return null
   return Math.atan2(point.z,point.y)
 }
+
+// Compare two unit directions. A single-frame button press has no
+// measurable stroke, so skip it instead of reporting a false zero.
+export class ThumbMotion {
+  constructor(){ this.start=null; this.degrees=[] }
+  sample(amount,direction,locked) {
+    if(amount < .2 || !direction) this.start=null
+    else if(locked) {
+      if(this.start) {
+        const a=this.start, b=direction
+        const dot=a.x*b.x+a.y*b.y+a.z*b.z
+        this.degrees.push(Math.acos(Math.max(-1,Math.min(1,dot)))*180/Math.PI)
+      }
+      this.start=null
+    } else if(!this.start) {
+      this.start={x:direction.x,y:direction.y,z:direction.z}
+    }
+  }
+}

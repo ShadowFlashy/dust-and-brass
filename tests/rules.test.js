@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Round,radiusOnPlate,step} from '../src/rules.js'
-import {readPad,crankAngle} from '../src/controls.js'
+import {readPad,crankAngle,ThumbMotion} from '../src/controls.js'
 
 test('partial thumb travel moves the hammer but cannot fire',()=>{
   const r=new Round()
@@ -10,6 +10,20 @@ test('partial thumb travel moves the hammer but cannot fire',()=>{
   assert.equal(r.pull(0,200),'dry')
   assert.equal(r.errors,1)
   assert.equal(r.shots.length,0)
+})
+test('thumb motion measures angular change only on a sampled stroke',()=>{
+  const m=new ThumbMotion(), forward={x:0,y:0,z:-1}, side={x:1,y:0,z:0}
+  m.sample(.8,forward,true)
+  m.sample(.4,forward,false)
+  m.sample(0,forward,false)
+  m.sample(.8,side,true)
+  assert.equal(m.degrees.length,0)
+  m.sample(.3,forward,false)
+  m.sample(.8,side,true)
+  assert.deepEqual(m.degrees,[90])
+  m.sample(.3,forward,false)
+  m.sample(.8,{...forward,z:-1.00000000001},true)
+  assert.equal(m.degrees[1],0)
 })
 test('holding the stick cannot automatically re-arm',()=>{
   const r=new Round()
