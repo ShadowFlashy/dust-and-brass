@@ -26,10 +26,11 @@ test('sandbox can reload partway and cannot fire with the cylinder open',()=>{
   assert.equal(r.pull(1,15),undefined)
   assert.equal(r.hits,7)
 })
-test('Quick shot refills while Gatling requires a magazine change',()=>{
+test('Quick shot and Gatling block when empty',()=>{
   const q=new Round(1,true),g=new Round(2,true)
   for(let i=0;i<14;i++){q.pull(1,i);g.pull(1,i)}
-  assert.equal(q.hits,14)
+  assert.equal(q.hits,6)
+  assert.ok(q.empty)
   assert.equal(g.hits,12)
   assert.ok(g.needsStick)
   assert.ok(g.changeStick())
@@ -152,4 +153,61 @@ test('Tin Rush streak resets and late shots do not count',()=>{
  t.shot(true,30001)
  assert.ok(t.finished)
  assert.equal(t.hits,3)
+})
+test('all five modes share an early reload action and cannot fire during it',()=>{
+  for(const mode of [0,1,2,3,4]){
+    const r=new Round(mode,true)
+    assert.equal(r.beginReload(),false)
+    r.cocked=true
+    r.pull(.1,10)
+    r.cocked=true
+    r.pull(.1,20)
+    assert.ok(r.beginReload())
+    assert.equal(r.pull(.1,30),undefined)
+    if(mode===2){
+      assert.ok(r.changeStick() && !r.magazine)
+      assert.ok(r.changeStick() && !r.needsStick && r.ammo===12)
+    }else{
+      r.load()
+      if(mode===4 || mode===3){assert.equal(r.shots.length,1);r.load()}
+      assert.equal(r.shots.length,0)
+      assert.equal(r.open,false)
+    }
+    assert.equal(r.score,30)
+    assert.equal(new Round(mode).beginReload(),false)
+  }
+})
+import {estimateCurls,validCurls,indexFeed} from '../src/fingers.js'
+test('finger data has five separate finite curl values in range',()=>{
+  assert.equal(validCurls([0,.1,.4,.7,1]),true)
+  for(const sample of [null,[0,1],[0,1,1,1,NaN],[0,1,-1,1,1],[0,0,1.3,1,1]])assert.equal(validCurls(sample),false)
+  const open=estimateCurls()
+  const pull=estimateCurls({buttons:[{value:.8}]})
+  const grip=estimateCurls({buttons:[{value:0},{value:.9}]})
+  assert.ok(pull[1]>open[1])
+  assert.deepEqual(pull.slice(2),open.slice(2))
+  assert.ok(grip.slice(2).every((n,i)=>n>open[i+2]))
+  assert.equal(grip[1],open[1])
+})
+test('Index stream is opt-in, per hand and drops stale samples',()=>{
+  let source
+  globalThis.EventSource=class{ constructor(){source=this} close(){this.closed=true} }
+  globalThis.location={hostname:'shadowflashy.github.io',search:'?index'}
+  try{
+    const feed=indexFeed()
+    feed.start()
+    assert.equal(source,undefined)
+    location.hostname='127.0.0.1'
+    feed.start()
+    const right=[.1,.2,.3,.4,.5]
+    source.onmessage({data:JSON.stringify({right,left:null})})
+    assert.deepEqual(feed.read('right',performance.now()),right)
+    assert.equal(feed.read('left',performance.now()),null)
+    assert.equal(feed.read('right',performance.now()+251),null)
+    feed.stop()
+    assert.ok(source.closed)
+  } finally{
+    delete globalThis.location
+    delete globalThis.EventSource
+  }
 })

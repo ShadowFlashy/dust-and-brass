@@ -1,3 +1,4 @@
+import {glove} from './hands.js'
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {revolver,gatling,rifle} from './art.js'
@@ -12,6 +13,7 @@ export function inspection(renderer,range){
   orbit.enableDamping=true
   orbit.minDistance=.12
   orbit.maxDistance=5
+  let hand,testing=false
   let scene,pistol,gated,sideGate=false,mount,longGun,isRifle=false,showBig=false,active=false,playing=true,cycle=0,last=0,full=false
   function build(){
     scene=new T.Scene()
@@ -24,6 +26,8 @@ export function inspection(renderer,range){
       light.position.set(x,y,z)
       scene.add(light)
     }
+    hand=glove(scene,'right')
+    hand.root.rotation.set(1.48,.21,.03)
     pistol=revolver(scene)
     gated=revolver(scene,true)
     longGun=rifle(scene)
@@ -36,7 +40,10 @@ export function inspection(renderer,range){
   function frame(){
     const aspect=innerWidth/innerHeight
     const scale=Math.max(1,1.5/aspect)
-    if(showBig && full){
+    if(testing){
+      orbit.target.set(0,.046,0)
+      camera.position.set(.13*scale,.085,.448*scale)
+    }else if(showBig && full){
       orbit.target.set(0,.5,-.13)
       camera.position.set(2.56*scale,1.47,2.38*scale)
     }else if(showBig){
@@ -46,12 +53,17 @@ export function inspection(renderer,range){
       orbit.target.set(0,-.11,-.16)
       camera.position.set(-1.11*scale,.21,.46*scale)
     }else{
-      orbit.target.set(0,-.064,-.105)
-      camera.position.set((sideGate?.47:-.47)*scale,.086,.141*scale)
+      orbit.target.set(0,-.044,-.074)
+      camera.position.set((sideGate?.409:-.409)*scale,.064,.091*scale)
     }
     orbit.update()
   }
-  function setModel(mode){
+  function setModel(mode,showHand=false){
+    testing=showHand
+    hand.root.visible=testing
+    $('digits').hidden=!testing
+    $('glove').textContent=testing?'Weapon':'Glove'
+    $('phase').hidden=$('playMotion').hidden=$('switchProp').hidden=testing
     sideGate=mode===4
     isRifle=mode===3
     const big=mode===2
@@ -65,6 +77,12 @@ export function inspection(renderer,range){
     $('model').textContent=big?'Gatling':isRifle?'Lever rifle':sideGate?'Gate revolver':'Top break'
     $('switchProp').textContent=big?'View rifle':isRifle?'View side gate':sideGate?'View top break':'View Gatling'
     $('wide').hidden=!big
+    if(testing){
+      longGun.gun.visible=pistol.gun.visible=gated.gun.visible=false
+      mount.rig.visible=mount.fork.visible=mount.feet.visible=false
+      $('model').textContent='Finger movement'
+      $('wide').hidden=true
+    }
     $('wide').textContent='Show tripod'
     frame()
   }
@@ -80,6 +98,8 @@ export function inspection(renderer,range){
       last=performance.now()
     }
   }
+  const sliders=Array.from(document.querySelectorAll('#digits input'))
+  $('glove').onclick=()=>setModel(showBig?2:isRifle?3:sideGate?4:0,!testing)
   $('switchProp').onclick=()=>setModel(showBig?3:isRifle?4:sideGate?0:2)
   $('wide').onclick=()=>{
     full=!full
@@ -100,7 +120,10 @@ export function inspection(renderer,range){
     if(playing)cycle=(cycle+(now-last)/(showBig?5000:6000))%1
     last=now
     $('phase').value=cycle
-    if(showBig){
+    if(testing){
+      hand.pose(sliders.map(el=>Number(el.value)),.04)
+      $('motion').textContent='Preview each finger'
+    }else if(showBig){
       mount.turn(cycle*2*Math.PI)
       mount.magazine.count(12-Math.floor(cycle*10))
       $('motion').textContent='Crank  /  rotating barrels and feed'

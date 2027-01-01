@@ -27,7 +27,30 @@ In Sandbox, squeeze near a grip on the bench to pick up a prop. Squeeze over its
 | 4 · Lever rifle | Grip the front marker with your support hand. Keep it steady. Push the trigger hand towards it about 10 cm, return and press the trigger. | Press and release Space before each click. |
 | 5 · Gate revolver | Cock and fire as in mode 1. Its frame stays closed while you load through the side gate. | Space, then click. |
 
-After a shot the support trigger opens a revolver early. An empty revolver opens automatically. Grip the glowing loader and bring it to the highlighted socket. The top break takes a full refill. The gate takes one round per grab. For the Gatling, grip and lift the empty 12-round stick, release, then grip the spare on the right and place it in the feed. On desktop use **E** to open or remove and **E** to insert. Quick shot and the lever rifle have unlimited reserve ammunition.
+## One reload control
+
+After firing in Sandbox or Tin Rush, point away from the event signs and press the **support trigger** (left by default) on any weapon. Empty weapons begin reloading automatically. On desktop press **E** to start, then **E** to insert.
+
+- Top break and Quick shot use the same six-round loader. Bring it to the highlighted cylinder.
+- The side gate and the rifle take a cartridge at a time. Release the grip and pick up the next round until the gate closes.
+- For the Gatling, unlock the partially used stick with the same trigger. Lift it with the right grip, release, take the spare and place it in the feed. On desktop the first E removes the stick and the next E inserts one.
+- Study keeps its six-shot comparison. Duel uses five single attempts without a reload.
+
+## Finger movement on Valve Index
+
+**For SteamVR curls on this PC** download and extract the [source ZIP](https://github.com/ShadowFlashy/dust-and-brass/archive/refs/heads/main.zip). Start SteamVR with both controllers, run **Play with Index.cmd**, then visit [the local Index game](http://127.0.0.1:18766/?index) in Chrome. The launcher needs Node.js and Python 3 for Windows. On first use it installs [openvr 2.18.401](https://pypi.org/project/openvr/2.18.401/) inside the project. Leave the window open. The ordinary launcher and public game run without Python.
+
+Check the VR board while opening and closing one finger at a time.
+
+| Board | Input |
+| --- | --- |
+| JOINTS | The browser provided 25 joint poses via the optional [WebXR Hand Input API](https://www.w3.org/TR/webxr-hand-input-1/). |
+| INDEX | The local helper received five active finger curls from [SteamVR Skeletal Input](https://github.com/ValveSoftware/openvr/wiki/SteamVR-Skeletal-Input). The glove bends each digit separately. |
+| ESTIMATED | The browser supplied controller buttons and axes. The trigger moves the index finger, thumb controls move the thumb and squeeze animates the other three fingers together. |
+
+Use the controllers for the game actions. A stick pull cocks the hammer in every tracking mode. If the board stays on Estimated, check the exact local address including `?index`, the controller connection and the launcher window. A SteamVR curl is a bend amount, so the glove approximates knuckle angles. A desktop preview under **Inspect → Glove** has five independent sliders.
+
+The optional helper starts with the local VR session. It sends curls over a loopback-only connection, ignores estimated-only skeletons and stops when the last connection closes. Stale readings expire after 250 ms. Curls are never written to the Study log or sent to GitHub.
 
 **B** looks down at the bench in Sandbox. Click a prop to equip it. **I** opens the model viewer. Drag to rotate, scroll to zoom, or pause and scrub the animation. **1–5** change modes, **R** restarts and **H** opens help.
 
@@ -52,11 +75,13 @@ Use Node.js 22 and npm. Run `npm ci`, then `npm test` and `npm run build` after 
 - [controls.js](src/controls.js) maps WebXR controller values and checks crank and lever movements. [main.js](src/main.js) connects desktop input and XR poses to the same rules and session log.
 - [art.js](src/art.js) builds the articulated props. [inspect.js](src/inspect.js) previews copies with their own camera. [surfaces.js](src/surfaces.js) handles textures and [sound.js](src/sound.js) plays the [CC0 recordings from Freesound](assets/Recordings.md).
 
-The controller inputs represent thumb intent. The game has no skeletal thumb tracking. Tests include desktop play and a stereo session with simulated controllers using [IWER](https://meta-quest.github.io/immersive-web-emulation-runtime/getting-started.html). Physical mapping, reach, comfort and vibration depend on the target hardware.
+[hands.js](src/hands.js) animates the gloves. [fingers.js](src/fingers.js) checks the source values. Tests include desktop play and a stereo session with simulated controllers using [IWER](https://meta-quest.github.io/immersive-web-emulation-runtime/getting-started.html). Physical mapping, reach, comfort and vibration depend on the target hardware.
 
 ## References and credits
 
-The models are original game art. Their visible forms draw on the [Smith & Wesson Schofield](https://www.outdoorlife.com/guns/smith-wesson-schofield-revolver/), [Colt Model 1873](https://collections.museumsvictoria.com.au/items/817535), [Winchester Model 1866](https://www.metmuseum.org/art/collection/search/904559), [a museum Gatling](https://www.rmg.co.uk/collections/objects/rmgc-object-2603) and [a tripod-mounted 1874 reproduction](https://www.rockislandauction.com/detail/4093/3097/anderson-guncraft-model-1874-gatling-gun-with-tripod). The motions, capacities, loading shortcuts and reach tolerances serve the game. Internal mechanics and exact dimensions are outside the simulation.
+The articulated props are original game art. Their visible forms draw on the [Smith & Wesson Schofield](https://www.outdoorlife.com/guns/smith-wesson-schofield-revolver/), [Colt Model 1873](https://collections.museumsvictoria.com.au/items/817535), [Winchester Model 1866](https://www.metmuseum.org/art/collection/search/904559), [a museum Gatling](https://www.rmg.co.uk/collections/objects/rmgc-object-2603) and [a tripod-mounted 1874 reproduction](https://www.rockislandauction.com/detail/4093/3097/anderson-guncraft-model-1874-gatling-gun-with-tripod). The motions, capacities, loading shortcuts and reach tolerances serve the game. Internal mechanics and exact dimensions are outside the simulation.
+
+The skinned hand meshes come from the [WebXR Input Profiles generic hand](https://github.com/immersive-web/webxr-input-profiles/tree/main/packages/assets/profiles/generic-hand), under the [MIT licence](assets/Hands-LICENSE.md). The game adds the leather finish, cuff and finger animation.
 
 Developed with assistance from OpenAI Codex. The Western scene uses [Three.js](assets/Three-LICENSE.txt) and [Barlow Condensed](assets/Barlow-LICENSE.txt). [Rye](assets/Rye-LICENSE.txt) is included with the project.
 

@@ -1,0 +1,36 @@
+{
+  "action_sets": [
+    {
+      "name": "/actions/gloves",
+      "usage": "leftright"
+    }
+  ],
+  "actions": [
+    {
+      "name": "/actions/gloves/in/left",
+      "type": "skeleton",
+      "skeleton": "/skeleton/hand/left",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/gloves/in/right",
+      "type": "skeleton",
+      "skeleton": "/skeleton/hand/right",
+      "requirement": "optional"
+    }
+  ],
+  "default_bindings": [
+    {
+      "controller_type": "knuckles",
+      "binding_url": "knuckles.json"
+    }
+  ],
+  "localization": [
+    {
+      "language_tag": "en_US",
+      "/actions/gloves": "Dust and Brass",
+      "/actions/gloves/in/left": "Left hand",
+      "/actions/gloves/in/right": "Right hand"
+    }
+  ]
+}

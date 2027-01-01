@@ -1,0 +1,23 @@
+{
+  "name": "Dust and Brass",
+  "controller_type": "knuckles",
+  "description": "Finger curls for the two gloves",
+  "bindings": {
+    "/actions/gloves": {
+      "skeleton": [
+        {
+          "output": "/actions/gloves/in/left",
+          "path": "/user/hand/left/input/skeleton/left"
+        },
+        {
+          "output": "/actions/gloves/in/right",
+          "path": "/user/hand/right/input/skeleton/right"
+        }
+      ],
+      "sources": [],
+      "poses": [],
+      "haptics": [],
+      "chords": []
+    }
+  }
+}

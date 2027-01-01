@@ -1,3 +1,4 @@
+import {makeHands} from './hands.js'
 import {makeEffects} from './effects.js'
 import {workbench,magazineControls} from './workbench.js'
 import {outlaw} from './outlaw.js'
@@ -30,6 +31,7 @@ scene.fog=new T.FogExp2(0xd8c6ae,.015)
 const camera=new T.PerspectiveCamera(54,1,.025,200)
 const world=group(scene)
 const effects=makeEffects(world)
+const hands=makeHands(world)
 const {plates,wheel}=makeRange(world)
 const pistol=revolver(world),mount=gatling(world)
 const {cylinder}=pistol, {rig,crank}=mount
@@ -148,7 +150,7 @@ function updateLabels(){
   const remaining=belt?round.ammo:6-round.shots.length
   $('metric').textContent=stage===2?'LEFT':stage===3?'BOUT':free?'HITS':'TIME'
   $('reload').hidden=belt?round.ammo===12:!round.manual || round.shots.length===0
-  $('reload').textContent=belt?(round.magazine?'Lift stick  E':'Insert stick  E'):round.open?(m===4?'Insert one  E':'Insert rounds  E'):'Reload  E'
+  $('reload').textContent=belt?(round.magazine?'Lift stick  E':'Insert stick  E'):round.open?(round.single?'Insert one  E':'Insert rounds  E'):'Reload  E'
   $('score').textContent=String(stage>=2?challenge.points:round.score).padStart(3,'0')
   $('rounds').innerHTML=Array.from({length:capacity},(_,i)=>'<i class="'+(i<remaining?'':'used')+'"></i>').join('')
   $('rounds').classList.toggle('belt',belt)
@@ -165,8 +167,8 @@ function updateLabels(){
   if(free && m===1) $('status').textContent='Hit any can or plate'
   if(stage>=2)$('status').textContent=challenge.status(now())
   if(round.open || round.needsStick){
-    $('status').textContent=round.needsStick?(round.magazine?'Empty magazine':'Feed open'):m===4?'Loading gate open':'Cylinder open'
-    $('keys').innerHTML='<kbd>E</kbd> '+(round.needsStick?(round.magazine?'Remove stick':'Insert spare'):m===4?'Insert one round':'Insert six rounds')
+    $('status').textContent=round.needsStick?(round.releasing?'Magazine unlocked':round.magazine?'Empty magazine':'Feed open'):round.single?'Loading gate open':'Cylinder open'
+    $('keys').innerHTML='<kbd>E</kbd> '+(round.needsStick?(round.magazine?'Remove stick':'Insert spare'):round.single?'Insert one round':'Insert six rounds')
   }
   for(const [i,p] of plates.entries())p.marker.visible=stage===1 && round.target===i
 }
@@ -200,13 +202,14 @@ function reset(mode=round.mode){
   updateLabels()
 }
 function reload(){
-  if(round.mode===2){changeStick();return}
+  if(round.mode===2 && !vr){changeStick();return}
   if(round.open){
     round.load()
     sound.insert()
     message(round.open?(6-round.shots.length)+' loaded':'Six rounds loaded')
   }else{
-    if(!round.openCylinder())return
+    if(!round.beginReload())return
+    lever.reset()
     sound.lever()
   }
   pulse(.35,70)
@@ -280,7 +283,7 @@ function fire(){
   if(round.mode===2)effects.eject(rig,new T.Vector3(.08,-.06,.08),1,fired)
   if(stage!==3 && target?.item && result)target.item.hit=fired
   const notice=challenge.shot(!!result,fired)
-  if(round.empty)round.openCylinder()
+  if(round.empty){round.beginReload();lever.reset()}
   sound.shot(result,round.mode,stage!==3 && target?.item?.can,target?.item?.x)
   pulse(round.mode===2?.37:.64,round.mode===2?38:68)
   if(result===15 && vr){
@@ -435,13 +438,14 @@ function headset(frame,t){
     align=false
   }
   const sources=Array.from(session.inputSources)
-  const left=sources.find(s=>s.handedness==='left'), right=sources.find(s=>s.handedness==='right')
+  const sourceFor=side=>sources.find(s=>s.handedness===side && s.gamepad && !s.hand)??sources.find(s=>s.handedness===side)
+  const left=sourceFor('left'),right=sourceFor('right')
   const l=readPad(left?.gamepad), r=readPad(right?.gamepad)
   const support=leftHanded?r:l, dominant=leftHanded?l:r
   const change=Math.abs(support.switchAxis)>.78
   if(stage!==3 && change && !lastSwitch)reset((round.mode+(support.switchAxis>0?1:4))%5)
   if((round.done || challenge.finished) && support.trigger && !lastLeft && hover<0)reset()
-  if(round.manual && support.trigger && !lastLeft && !round.open)reload()
+  const reloadPressed=support.trigger && !lastLeft
   lastLeft=support.trigger
   lastSwitch=change
   const mounted=round.mode===2
@@ -501,6 +505,7 @@ function headset(frame,t){
     lastTrigger=true
     return
   }
+  if(reloadPressed && !stowed && free && !round.open && !challenge.finished && hover<0)reload()
   const plate=stage===3?rival.target:free?(sandbox.find(aim.ray,stage===2).item??plates[2]):plates[round.target]
   if((hover>=0 || plate) && aim.ray.direction.z<-.1){
     const depth=hover>=0?signs.z+.025:plate.z+(plate.can ? .21 : .07)
@@ -536,7 +541,7 @@ function headset(frame,t){
     round.crank(a,t,fire)
     hint=reloadHint || (a===null?'Aim left • Grip the crank on the right':'Keep gripping • Turn in a circle')
     grip.material.color.setHex(a===null?0xffe6a1:0x59efcb)
-  } else if(round.mode===3){
+  } else if(round.mode===3 && !round.open){
     const hand=leftHanded?right:left
     grip.visible=setPose(frame,hand?.gripSpace??hand?.targetRaySpace,grip)
     guideGrip.position.copy(aim.ray.origin).addScaledVector(aim.ray.direction,.28)
@@ -576,15 +581,15 @@ function headset(frame,t){
 function paintBoard(hint,t) {
   const line=challenge.finished?endLabel:stage>=2?games[stage]+'   /   '+challenge.points+' pts   /   '+challenge.status(t,true):round.done?endLabel:names[round.mode]+'    /    '+round.score+' pts    /    '+(free && round.mode===2?round.ammo+' left':free && !round.manual?round.hits+' hits':(6-round.shots.length)+' left')
   const note=round.done||challenge.finished?(leftHanded?'Right':'Left')+' trigger to replay':feedback || hint
-  if(lastBoard===line+note) return
-  lastBoard=line+note
+  if(lastBoard===line+note+hands.mode) return
+  lastBoard=line+note+hands.mode
   board.paint((c,w,h)=>{
     c.fillStyle='#302018';c.fillRect(0,0,w,h)
     c.strokeStyle='#e7ae54';c.lineWidth=5;c.strokeRect(7,7,w-14,h-14)
     c.textAlign='center'
     c.fillStyle='#ffeaca';c.font='700 54px Barlow, sans-serif';c.fillText(line,w/2,65,w-42)
     c.fillStyle='#ffcb6e';c.font='700 45px Barlow, sans-serif';c.fillText(note,w/2,124,w-42)
-    c.fillStyle='#f9ddad';c.font='700 28px Barlow, sans-serif';c.fillText((leftHanded?'RIGHT':'LEFT')+' STICK  ◀   CHANGE MODE   ▶',w/2,164,w-42)
+    c.fillStyle='#f9ddad';c.font='700 28px Barlow, sans-serif';c.fillText((leftHanded?'RIGHT':'LEFT')+' STICK  ◀   CHANGE MODE   ▶     •     '+hands.mode.toUpperCase()+' FINGERS',w/2,164,w-42)
   })
 }
 $('vr').onclick=async()=>{
@@ -592,9 +597,10 @@ $('vr').onclick=async()=>{
   let session
   try {
     if(!navigator.xr) throw Error('This browser does not expose WebXR.')
-    session=await navigator.xr.requestSession('immersive-vr')
+    session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['hand-tracking']})
     session.addEventListener('end',()=>{
       vr=false
+      hands.stop()
       const finished=round.done
       activeSource=null
       world.position.set(0,0,0)
@@ -606,6 +612,7 @@ $('vr').onclick=async()=>{
       if(finished) log()
     })
     await renderer.xr.setSession(session)
+    hands.start()
     align=vr=true
     lastTrigger=lastLeft=lastSwitch=true
     board.visible=true
@@ -630,8 +637,10 @@ function guide(){
     <p><b>Sandbox</b> gives unlimited time. <b>Study</b> gives six shots at the gold ring. <b>Tin Rush</b> gives 30 seconds to hit cans and build a streak. <b>Duel</b> uses Quick shot. Start each bout with your hand low or mouse in the bottom third. Wait for the bell, then hit the outlaw’s chest before he draws. Raising early loses a bout.</p>
     <label><input id="southpaw" type="checkbox" ${leftHanded?'checked':''}> Aim left-handed except on the tripod</label><br>
     <label><input id="pulse" type="checkbox" ${haptics?'checked':''}> Controller vibration when available</label>
+    <p><b>Gloves.</b> The VR board identifies the source. Joints come from WebXR hand tracking. Index means the local SteamVR helper is supplying finger curls. Estimated uses grip, trigger and thumb controls. To test each digit on desktop use Inspect → Glove.</p>
     <p><b>Pick up a prop</b> by squeezing near its grip on the front bench. In Sandbox squeeze at its spot again to put it back. On desktop press B to look down at the bench. The tripod sits on your right. Use the other stick to switch at any time outside a duel. Desktop keys 1–5 switch weapons, I inspects and R restarts.</p>
-    <p><b>Revolvers</b> use a downward stick pull, then trigger. Quick shot only needs the trigger. Desktop uses Space and click. After firing, the support trigger opens the frame or gate. Grip the glowing loader and bring it to the ring. The side gate takes one cartridge per grip. Desktop uses E to open and E to insert.</p>
+    <p><b>Reload any weapon.</b> Use the support trigger (left by default) after a shot. An empty weapon opens automatically. Grip the highlighted ammo and bring it to the ring. Top break and Quick shot take one loader. The gate revolver and rifle take one cartridge per grip. For the Gatling lift the stick first. Desktop uses E to start and E to insert. Study ends at six shots.</p>
+    <p><b>Revolvers</b> use a downward stick pull, then trigger. Quick shot only needs the trigger. Desktop uses Space and click.</p>
     <p><b>Lever rifle.</b> Grip the cyan fore-end marker with the support hand. Hold that hand steady. Push the trigger hand forward about 10 cm and bring it back. Press the trigger. On desktop press and release Space before firing.</p>
     <p><b>Gatling.</b> Aim left and grip the wooden crank on the right. Circle the axle. Outside Study, lift the spent magazine with the right grip. Release, grip the spare on the right and place it in the top socket. Desktop uses E twice. Click to set aim and drag around the crank dial.</p>
     <p>Face forwards when entering VR. Use the other hand (left by default) to switch modes with a sideways stick flick or replay with its trigger after six shots. Switching resets the round. Gatling always uses both hands as described above.</p>
@@ -692,7 +701,7 @@ renderer.setAnimationLoop((_,frame)=>{
   bench.show(vr,stowed?-1:round.mode)
   sticks.show(round,vr)
   wheel.rotation.z=t*.00024
-  if(free)sandbox.animate(t,round.open,leftHanded && vr,vr,round.mode===4?gated.port:null)
+  if(free)sandbox.animate(t,round.open,leftHanded && vr,vr,round.mode===4?gated.port:round.mode===3?repeater.port:null)
   else if(!round.done) plates[round.target].arrow.position.y=.81+.047*Math.sin(t*.004)
   const kick=Math.max(0,1-(t-fired)/175)
   gun.rotateX(kick*.12)
@@ -700,16 +709,20 @@ renderer.setAnimationLoop((_,frame)=>{
   if(flash.visible){
     const prop=round.mode===2?rig:gun
     flash.material.opacity=1-(t-fired)/62
-    flash.position.set(0,round.mode===2?.054:.02,round.mode===2?-.68:round.mode===3?-.73:-.32).applyQuaternion(prop.quaternion).add(prop.position)
+    flash.position.set(0,round.mode===2?.054:round.mode===3?.006:.013,round.mode===2?-.68:round.mode===3?-.73:(round.mode===4?gated:pistol).barrelEnd).applyQuaternion(prop.quaternion).add(prop.position)
   }
   const oldSwing=swing
   swing=T.MathUtils.clamp(swing+(round.open?1:-1)*dt*5.5,0,1)
-  if(round.mode===0 && round.open && swing>=.8 && oldSwing<.8)effects.eject(gun,new T.Vector3(0,.05,-.09),round.shots.length,t)
+  if((round.mode===0 || round.mode===1) && round.open && swing>=.8 && oldSwing<.8)effects.eject(gun,new T.Vector3(0,.034,-.054),round.shots.length,t)
   effects.animate(t)
   const stroke=Math.max(0,1-(t-Math.max(fired,dryTime))/130)
-  if(round.mode===3)repeater.pose(lever.travel,round.cocked?1:0,stroke)
+  if(round.mode===3)repeater.pose(lever.travel,round.cocked?1:0,stroke,swing)
   else (round.mode===4?gated:pistol).pose(Math.max(round.hammer,round.mode===0||round.mode===4?Math.max(0,1-(t-fired)/48):0),round.shots.length+round.hammer,swing,stroke)
   mount.turn(round.angle)
+  if(vr){
+    hands.update(frame,t,dt,gun,round,leftHanded,setPose,stroke,lever,stowed,renderer.xr.getReferenceSpace())
+    grip.visible=false
+  }
   if(!vr) {
     if(round.mode===2) $('arm').style.transform='rotate('+round.angle+'rad)'
     const clock=stage===2?Math.max(0,Math.ceil((challenge.deadline-t)/1000))+'s':stage===3?Math.min(5,challenge.attempts+1)+'/5':free?String(round.hits):(round.elapsed(t)/1000).toFixed(1)+'s'

@@ -120,103 +120,172 @@ function wheel(p,x,y,z,r,count,axis){
   return hub
 }
 
-export function revolver(parent,gated=false) {
-  const gun=group(parent),fixed=group(gun)
-  const hinge=group(gun,0,-.032,-.085)
-  const frame=group(hinge,0,.032,.085)
-  // The axis through the upper chamber follows the controller ray.
-  const metalwork=group(frame,0,.02,0)
-  rod(metalwork,ink,0,0,-.183,.013,.222,'z',40,.011)
-  for(const z of [-.29,-.103,-.097,-.09])rod(metalwork,iron,0,0,z,.0136,.002,'z',40)
-  rod(metalwork,0x080808,0,0,-.2942,.008,.001,'z',24)
-  rim(metalwork,nickel,0,0,-.2946,.0088,.00075)
-  rounded(metalwork,nickel,0,.015,-.273,.003,.01,.021)
-  if(!gated)rounded(frame,ink,0,.031,-.18,.012,.009,.182)
-  if(gated){
-    rod(frame,iron,.011,.002,-.177,.006,.173,'z',20)
-    for(const z of [-.11,-.246])rounded(frame,iron,.006,.008,z,.017,.02,.012)
+// The two silhouettes share the same animation API. Points in a profile are
+// in the side view, along the prop and up. Rounded sides catch the light in VR.
+function relief(root,finish,path,width,bevel=.00065){
+  const drawing=new T.Shape()
+  drawing.moveTo(-path[0][0],path[0][1])
+  for(const [z,y,a,b,c,d] of path.slice(1)){
+    if(c!==undefined)drawing.bezierCurveTo(-z,y,-a,b,-c,d)
+    else if(a!==undefined)drawing.quadraticCurveTo(-z,y,-a,b)
+    else drawing.lineTo(-z,y)
   }
-  else rounded(frame,iron,0,.003,-.149,.018,.021,.129)
-  if(!gated)rod(frame,ink,0,-.032,-.085,.012,.048,'x',32)
-  if(!gated)for(const side of [-1,1])bolt(frame,side*.025,-.032,-.085,.007)
-  rounded(frame,ink,0,.035,-.047,.024,.009,.101)
-  rounded(fixed,blue,0,-.035,-.043,.032,.011,.11)
-  rounded(frame,iron,0,-.002,-.09,.037,.071,.016,.005)
-  rounded(fixed,ink,0,-.005,.005,.045,.072,.036,.009)
-  rod(fixed,gated?brass:ink,0,0,-.008,gated?.026:.033,.014,'z',40)
-  rod(fixed,nickel,0,0,-.015,.031,.002,'z',40)
-  for(const s of [-1,1]) {
-    rounded(fixed,iron,s*.012,.033,.008,.01,.014,.025)
-    rod(fixed,iron,s*.023,0,.006,.008,.003,'x',18)
-    for(const [y,z] of [[0,.006],[-.021,.001]])bolt(fixed,s*.024,y,z,.0037)
-    rod(frame,brass,s*.011,.039,-.047,.0007,.088,'z',8)
-    // Paired inlaid lines along the side plates.
-    for(const h of [-.029,-.026])rod(fixed,brass,s*.022,h,.005,.00055,.022,'z',8)
+  drawing.closePath()
+  const geo=new T.ExtrudeGeometry(drawing,{depth:width,curveSegments:9,bevelThickness:bevel,bevelSize:bevel,bevelSegments:3})
+  geo.translate(0,0,-width/2).rotateY(Math.PI/2)
+  const {uv,position:v}=geo.attributes
+  for(let i=0;i<v.count;i++)uv.setXY(i,v.getY(i)*3+v.getZ(i)*.8,v.getZ(i)*4+v.getX(i))
+  return shape(root,geo,finish,0,0,0)
+}
+
+// Vary the radius along the drum so the six scallops are visible in silhouette.
+function drum(c,finish){
+  const pos=[],uv=[],faces=[],n=108
+  const rows=[[-.020,0,.0194],[-.019,1,.020],[-.012,1,.020],[.005,1,.020],[.008,.78,.020],[.010,.42,.020],[.011,0,.020],[.0188,0,.020],[.0198,0,.0193]]
+  for(const [j,[z,taper,base]] of rows.entries()){
+    for(let i=0;i<=n;i++){
+      const a=i*2*Math.PI/n
+      const u=Math.abs((i%18)-9)/4.3
+      const depth=Math.max(0,1-u*u)
+      const r=base-.00235*depth*taper
+      pos.push(r*Math.sin(a),r*Math.cos(a),z)
+      uv.push(i/n,z*7)
+      const k=j*(n+1)+i
+      if(j && i)faces.push(k-n-2,k-1,k,k-n-2,k,k-n-1)
+    }
   }
-  const cylinder=group(hinge,0,.032,.037)
-  rod(cylinder,gated?ink:iron,0,0,0,.031,.061,'z',60)
-  for(const z of [-.03,.03])rim(cylinder,nickel,0,0,z,.0307,.0008)
-  // Chamber recesses, rim highlights and a six-point extractor detail.
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  geo.setIndex(faces)
+  geo.computeVertexNormals()
+  shape(c,geo,finish,0,0,0)
+  for(const end of [-1,1]){
+    rod(c,iron,0,0,end*.01955,.0194,.0006,'z',54)
+    rim(c,nickel,0,0,end*.0197,.01925,.00027)
+  }
   for(let i=0;i<6;i++){
-    const sector=group(cylinder)
+    const sector=group(c)
     sector.rotation.z=i*Math.PI/3
-    rod(sector,0x090908,0,.02,.0306,.0083,.0006,'z',24)
-    rim(sector,nickel,0,.02,.031,.0086,.00055)
-    box(sector,nickel,0,.008,.0316,.004,.009,.0016)
-    const flute=group(cylinder)
-    flute.rotation.z=(i+.5)*Math.PI/3
-    // Recessed-looking panels with a polished edge.
-    rounded(flute,ink,0,.0305,-.009,.013,.002,.042,.001)
-    rod(flute,nickel,.006,.03065,-.009,.00048,.04,'z',6)
-    rounded(flute,blue,0,.031,.02,.005,.0015,.008)
-    rod(flute,brass,0,.031,.025,.0012,.001,'y',10)
+    for(const s of [-1,1]){
+      rod(sector,0x151316,0,.013,s*.0199,.00555,.00045,'z',22)
+      rim(sector,ink,0,.013,s*.0201,.0055,.00036)
+    }
+    const notch=group(sector)
+    notch.rotation.z=.12
+    box(notch,blue,0,.020,.0145,.0031,.00014,.005)
+    rod(notch,nickel,.00165,.0201,.0145,.00018,.005,'z',6)
+    box(sector,nickel,0,.006,.0203,.0028,.006,.0007)
   }
-  bolt(cylinder,0,0,.033,.006,'z')
-  const outline=[[.004,-.03],[.023,-.015],[.041,-.027],[.052,-.055],[.066,-.095],[.086,-.113],[.084,-.127],[.028,-.127],[.017,-.116],[.015,-.079],[.006,-.056],[-.005,-.043]]
-  panel(fixed,iron,outline,.035,.003)
-  const stocks=panel(fixed,timber(0xde8f55),outline,.041,.004)
-  stocks.scale.set(1,.943,.946)
-  stocks.position.set(0,-.003,.002)
-  for(const s of [-1,1]){
-    rod(fixed,brass,s*.024,-.075,.038,.007,.002,'x',20)
-    bolt(fixed,s*.025,-.075,.038,.004)
-  }
-  curved(fixed,iron,[[0,-.036,-.067],[0,-.057,-.054],[0,-.062,-.023],[0,-.054,-.008],[0,-.039,-.004]],.0033)
-  const trigger=group(gun,0,-.035,-.023)
-  curved(trigger,nickel,[[0,0,0],[0,-.01,-.002],[0,-.017,-.008],[0,-.02,-.015]],.0033)
-  const hammer=group(gun,0,.008,.018)
-  rounded(hammer,iron,0,.016,.004,.012,.042,.014,.004).rotation.x=.26
-  rounded(hammer,nickel,0,.034,.018,.016,.008,.032).rotation.x=-.26
-  for(let i=0;i<7;i++)box(hammer,ink,0,.036+i*.0008,.012+i*.003,.015,.0016,.0012)
-  const gate=group(gun,.023,-.01,-.006)
-  rounded(gate,brass,.004,.014,0,.012,.027,.014,.004)
-  bolt(gate,.008,.01,0,.003)
-  gate.visible=gated
-  const port=rod(gun,0x15120c,.025,.008,-.002,.007,.01,'z',24)
-  port.visible=gated
+  bolt(c,0,0,.0207,.004,'z')
+}
+
+export function revolver(parent,gated=false){
+  const gun=group(parent),fixed=group(gun)
+  const steel=metal(gated?0x455362:0x374151)
+  const satin=metal(gated?0x8e8072:0x636471)
+  const walnut=timber(gated?0xbd7340:0xc57944)
+  const hinge=group(gun,0,-.015,-.061),frame=group(hinge,0,.015,.061)
+  const barrelEnd=gated?-.244:-.226
+  const length=-barrelEnd-.046
+  const axis=.013
+  rod(frame,steel,0,axis,barrelEnd+length/2,gated?.0081:.0085,length,'z',48,.0097)
+  for(const z of [-.055,-.052])rod(frame,satin,0,axis,z,.0101,.001,'z',40)
+  rod(frame,0x0e0e10,0,axis,barrelEnd,.00565,.0004,'z',32)
+  rim(frame,nickel,0,axis,barrelEnd,.00705,.00066)
+  const sight=group(frame,0,gated?.0207:.0278,barrelEnd+.014)
+  relief(sight,nickel,[[-.009,0],[-.006,.005,.004,.006,.008,0]],.0019,.00028)
   if(gated){
-    for(const s of [-1,1])rounded(fixed,brass,s*.022,-.019,-.002,.004,.024,.032)
-    curved(fixed,brass,[[0,-.04,.026],[0,-.074,.051],[0,-.11,.079],[0,-.124,.083]],.003)
+    // Separate silhouette for the fixed frame and right side ejector housing.
+    rod(frame,steel,.006,.002,-.116,.005,.128,'z',24)
+    rod(frame,iron,.006,.002,-.181,.0031,.004,'z',24)
+    relief(frame,steel,[[-.179,.005],[-.168,.008],[-.049,.009],[-.049,.001],[-.174,.001]],.006).position.x=.005
+    ball(frame,satin,.008,-.004,-.175,.006,.002,.005,2)
+    relief(frame,satin,[[-.063,.017],[-.055,.024],[-.006,.023],[.002,.019],[-.008,.021],[-.051,.020],[-.051,-.017],[-.059,-.012]],.019)
+    rod(frame,iron,0,.0001,-.059,.004,.014,'z',24)
+    rod(frame,steel,0,.0001,-.065,.005,.004,'z',24)
+    relief(frame,satin,[[-.059,-.01],[-.051,-.022],[-.004,-.021],[.005,-.029],[-.044,-.029],[-.059,-.023]],.019)
+  }else{
+    relief(frame,steel,[[barrelEnd+.002,.017],[barrelEnd+.002,.028],[-.007,.028],[-.003,.022],[-.046,.021],[-.052,.017]],.01,.0007)
+    relief(frame,steel,[[-.137,.006],[-.113,.006,-.12,-.001,-.102,-.001],[-.082,-.001],[-.072,-.001,-.071,-.011,-.068,-.014],[-.052,-.014],[-.047,.015],[-.088,.011]],.014,.0013)
+    for(const s of [-1,1]){
+      rod(frame,satin,.005*s,.0254,-.131,.0005,.181,'z',8)
+      rod(frame,iron,.0048*s,.0278,-.136,.00071,.173,'z',8)
+    }
+    rod(frame,steel,0,-.015,-.061,.012,.025,'x',36)
+    for(const s of [-1,1]){
+      rim(frame,satin,s*.0125,-.015,-.061,.0116,.00055,'x')
+      bolt(frame,s*.013,-.015,-.061,.0042)
+    }
+    relief(fixed,steel,[[-.062,-.026],[-.056,-.021],[-.006,-.020],[.002,-.028],[-.047,-.029]],.019)
   }
-  const latch=group(gun,0,.024,.004)
+  const cylinder=group(hinge,0,.015,.034)
+  drum(cylinder,gated?steel:satin)
+  // Recoil shield, lock plate and sweeping backstrap.
+  rod(fixed,satin,0,0,-.005,.0202,.0034,'z',48)
+  ball(fixed,steel,0,0,-.003,.020,.020,.010,3)
+  const body=gated?
+    [[-.006,.015],[.009,.013],[.017,.006,.028,.004],[.044,-.007],[.046,-.016],[.028,-.033],[.012,-.029],[-.006,-.028]]:
+    [[-.006,.017],[.007,.017],[.009,.008,.035,.01,.058,-.017],[.043,-.043],[.028,-.025,.009,-.03],[-.006,-.026]]
+  relief(fixed,gated?satin:steel,body,.022,.0014)
+  const back=gated?
+    [[.012,-.023],[.023,-.01],[.044,-.01],[.03,-.034,.062,-.081,.075,-.087],[.076,-.096],[.023,-.096],[.02,-.091],[.028,-.068,.022,-.038,.012,-.035]]:
+    [[.012,-.021],[.034,-.003],[.066,-.009,.089,-.070,.095,-.091],[.093,-.095,.043,-.095,.043,-.093],[.05,-.049,.043,-.024,.012,-.03]]
+  relief(fixed,gated?brass:satin,back,.020,.0012)
+  const gripPath=gated?
+    [[.024,-.021],[.035,-.011],[.04,-.011],[.031,-.04,.061,-.082,.072,-.087],[.073,-.093],[.024,-.093],[.032,-.070,.024,-.04,.021,-.035]]:
+    [[.041,-.028],[.041,-.016,.055,-.013,.061,-.018],[.078,-.036,.088,-.078,.092,-.09],[.091,-.093,.052,-.093,.046,-.091],[.05,-.063,.05,-.042,.041,-.031]]
+  const stock=relief(fixed,walnut,gripPath,.026,.0022)
+  const v=stock.geometry.attributes.position
+  for(let i=0;i<v.count;i++){
+    const amount=Math.sin(Math.PI*T.MathUtils.clamp((-v.getY(i)-.012)/.082,0,1))
+    v.setX(i,v.getX(i)*(.88+.21*amount))
+  }
+  stock.geometry.computeVertexNormals()
+  for(const s of [-1,1]){
+    const z=gated?.042:.069
+    rim(fixed,brass,s*.0162,-.062,z,.0039,.00062,'x')
+    bolt(fixed,s*.0165,-.062,z,.003)
+    for(const [y,b,r] of [[-.014,.01,.0028],[-.009,gated?.023:.038,.0026],[.009,.001,.0035]])bolt(fixed,s*.0124,y,b,r)
+    if(!gated)bolt(frame,s*.0057,.024,-.026,.0026)
+    const plate=group(fixed,s*.0127,0,0)
+    curved(plate,satin,[[0,-.023,.004],[0,-.022,.023],[0,-.015,gated?.028:.041],[0,-.009,gated?.028:.042]],.00039)
+  }
+  // An oval guard and curved trigger share the grip frame.
+  const guard=gated?brass:satin
+  curved(fixed,guard,[[0,-.027,-.031],[0,-.034,-.025],[0,-.044,-.026],[0,-.053,-.02],[0,-.056,-.006],[0,-.054,.006],[0,-.047,.012],[0,-.034,.014],[0,-.028,.021]],.0018).scale.x=2.15
+  const trigger=group(gun,0,-.026,.0005)
+  relief(trigger,nickel,[[-.006,0],[.005,-.008,.004,-.015,-.002,-.023],[.009,-.016,.007,-.004,.003,0]],.005,.00055)
+  const hammer=group(gun,0,.003,.004)
+  relief(hammer,satin,[[-.009,-.004],[-.009,.017],[.001,.021],[.01,.019,.012,.021,.022,.031],[.025,.03],[.017,.016,.009,.017,.007,.006],[.006,-.005]],.008,.0009)
+  for(let i=0;i<8;i++)rod(hammer,nickel,0,.0225+i*.00137,.013+i*.00136,.0006,.0102,'x',8)
+  const gate=group(gun,.012,-.007,-.004)
+  ball(gate,satin,.003,.011,0,.0071,.0118,.006,3)
+  rod(gate,steel,.003,.001,.004,.0028,.009,'x',20)
+  bolt(gate,.008,.001,.004,.002)
+  gate.visible=gated
+  const port=rod(gun,0x161316,.012,.007,.004,.0056,.006,'z',24)
+  port.visible=gated
+  const latch=group(gun,0,.01,0)
   latch.visible=!gated
-  rounded(latch,iron,0,.013,-.008,.032,.01,.025)
-  for(const s of [-1,1])rounded(latch,iron,s*.013,.005,-.004,.006,.019,.016)
-  for(const part of [fixed,frame,cylinder,hammer,trigger,latch])batch(part,false)
+  for(const s of [-1,1]){
+    relief(latch,steel,[[-.006,-.005],[-.005,.009],[-.011,.019],[-.004,.022],[.004,.016],[.005,-.003]],.003).position.x=s*.007
+    bolt(latch,s*.0095,.001,0,.0036)
+  }
+  rounded(latch,satin,0,.017,-.007,.019,.004,.006)
+  for(const part of [fixed,frame,cylinder,hammer,trigger,gate,latch])batch(part,false)
   gun.traverse(m=>{m.castShadow=false})
-  // Top break: one pivot carries the barrel, upper frame and cylinder.
   function pose(travel,index,swing,press){
     hammer.rotation.x=travel*.98
-    trigger.rotation.x=-press*.56
+    trigger.rotation.x=-press*.39
     cylinder.rotation.z=index*Math.PI/3
     latch.rotation.x=Math.min(1,swing*6)*.57
     gate.rotation.z=-swing*1.6
     hinge.rotation.x=gated?0:-1.24*T.MathUtils.smoothstep(swing,.1,1)
   }
   pose(0,0,0,0)
-  return {gun,hammer,cylinder,pose,port}
+  return {gun,hammer,cylinder,pose,port,barrelEnd}
 }
-
 // Separate the planted feet, the yawing fork and the tilting barrel assembly.
 // The latter two share a pivot but only the fork turns about the vertical.
 export function gatling(parent) {
@@ -316,6 +385,16 @@ export function gatling(parent) {
   rod(crank,wood,.062,.13,0,.019,.102,'x',32)
   for(const x of [.018,.11])rod(crank,brass,x,.13,0,.023,.012,'x',24)
   bolt(crank,.117,.13,0,.008)
+  // Turned brass trim and a front yoke that joins the two long rails.
+  rim(body,bronze,0,0,-.600,.085,.006)
+  for(const s of [-1,1]){
+    rounded(body,bronze,.09*s,0,-.598,.029,.045,.02)
+    bolt(body,.106*s,0,-.598,.0085)
+    for(const z of [-.564,-.286,-.138])bolt(body,.1*s,0,z,.0054)
+  }
+  for(const z of [-.097,-.061,.071,.089])rim(body,brass,0,0,z,.095,.0015)
+  rim(body,ink,0,0,.111,.080,.0023)
+  for(const y of [.022,.097])rod(crank,bronze,.009,y,0,.005,.006,'x',18)
   const drive=wheel(rig,.169,0,.057,.046,18,'x')
   const cap=wheel(rig,0,0,.135,.05,18,'z')
   const follower=wheel(rig,.069,-.031,.137,.022,9,'z')
@@ -341,30 +420,35 @@ export function gatling(parent) {
   }
   return {rig,rotor,crank,fork,feet,position,pointAt,turn,magazine,spare,rack,ring}
 }
-// Carved side profiles make the butt, grip and receiver continuous shapes.
-function panel(p,finish,outline,width,edge=.002){
-  const drawing=new T.Shape()
-  outline.forEach(([z,y],i)=>i?drawing.lineTo(-z,y):drawing.moveTo(-z,y))
-  drawing.closePath()
-  const geo=new T.ExtrudeGeometry(drawing,{depth:width,bevelThickness:edge,bevelSize:edge,bevelSegments:3})
-  geo.translate(0,0,-width/2)
-  geo.rotateY(Math.PI/2)
-  const uv=geo.attributes.uv,v=geo.attributes.position
-  for(let i=0;i<uv.count;i++)uv.setXY(i,v.getY(i)*3,v.getZ(i)*2.6)
-  return shape(p,geo,finish,0,0,0)
+// Fine scroll lines on the brass receiver. These stay attached to the stock.
+function scrolls(body,x,z,y,r){
+  const line=[]
+  for(let i=0;i<32;i++){
+    const a=1.38*Math.PI*2*i/31
+    const radius=r*(1-i/36)
+    line.push([x,y+radius*Math.sin(a),z+radius*Math.cos(a)])
+  }
+  curved(body,metal(0x93542a),line,.00036)
 }
 export function rifle(parent){
   const gun=group(parent),body=group(gun)
   const walnut=timber(0xd98754),satin=metal(0xbf873a)
-  panel(body,walnut,[[.005,.009],[.092,-.008],[.133,.008],[.32,-.009],[.33,-.111],[.13,-.071],[.056,-.045],[.01,-.043]],.035,.005)
-  panel(body,iron,[[.319,-.004],[.328,-.006],[.339,-.113],[.328,-.115]],.043)
-  panel(body,satin,[[.025,.018],[-.129,.018],[-.143,.003],[-.14,-.045],[-.074,-.05],[-.036,-.041],[.021,-.043]],.042,.003)
+  relief(body,walnut,[[.005,.009],[.076,-.012,.107,-.01,.133,.008],[.31,-.008],[.327,-.006],[.297,-.05,.334,-.109],[.261,-.103,.14,-.066,.054,-.044],[.011,-.042]],.031,.005)
+  relief(body,brass,[[.282,-.006],[.327,-.005],[.30,-.059,.341,-.113],[.326,-.11],[.291,-.058,.319,-.011],[.282,-.009]],.039,.001)
+  relief(body,satin,[[.068,.001],[.009,.02],[-.129,.018],[-.143,.007],[-.14,-.045],[-.107,-.049,-.067,-.051,-.036,-.041],[.036,-.043],[.027,-.026],[.014,-.012,.068,-.006]],.042,.002)
   rounded(body,ink,0,.018,-.045,.032,.011,.111)
   for(const s of [-1,1]){
-    rounded(body,brass,s*.023,-.011,-.06,.004,.046,.078,.002)
+    rounded(body,brass,s*.023,-.012,-.064,.004,.048,.083,.002)
+    for(const y of [.008,-.032])rod(body,satin,s*.0251,y,-.063,.00059,.072,'z',8)
+    for(const y of [-.025,.001]){
+      for(let j=0;j<4;j++)scrolls(body,s*.0252,-.091+.018*j,y,.0057)
+    }
     for(const z of [.004,-.027,-.091,-.121])bolt(body,s*.025,-.012,z,.0046)
   }
-  rounded(body,blue,.026,-.013,-.064,.003,.013,.047)
+  const port=group(gun,.0255,-.013,-.064)
+  rounded(port,ink,0,0,0,.002,.013,.047,.001)
+  const gate=group(port,.001,0,-.021)
+  rounded(gate,iron,.001,0,.021,.002,.011,.043,.001)
   rod(body,ink,0,.006,-.421,.013,.582,'z',8,.012)
   rod(body,iron,0,-.018,-.412,.01,.57,'z',24)
   rounded(body,walnut,0,-.017,-.266,.046,.042,.252,.014)
@@ -379,20 +463,21 @@ export function rifle(parent){
   curved(lever,blue,[[0,-.004,.056],[0,-.021,.053],[0,-.036,.06]],.003)
   bolt(body,.025,-.038,-.055,.006)
   const hammer=group(gun,0,.006,.02)
-  rounded(hammer,iron,0,.013,.002,.013,.036,.014)
-  rounded(hammer,nickel,0,.027,.014,.016,.006,.03)
+  relief(hammer,iron,[[-.007,0],[-.007,.019],[.005,.021,.015,.022,.024,.032],[.03,.029],[.014,.016,.01,.004,.008,-.005]],.013,.0011)
+  for(let i=0;i<6;i++)rod(hammer,nickel,0,.024+i*.00145,.014+.002*i,.00065,.014,'x')
   const trigger=group(gun,0,-.039,-.015)
   curved(trigger,ink,[[0,0,0],[0,-.014,-.001],[0,-.023,-.008]],.003)
   const boltSlide=rounded(gun,iron,0,.017,-.052,.024,.014,.09,.003)
   for(const part of [body,hammer,lever,trigger])batch(part,false)
   boltSlide.castShadow=false
-  function pose(travel,ready,press){
+  function pose(travel,ready,press,open=0){
+    gate.rotation.y=-open*.34
     lever.rotation.x=travel*1.17
     hammer.rotation.x=Math.max(ready,travel)*.88
     trigger.rotation.x=-press*.56
     boltSlide.position.z=-.052+.059*travel
   }
-  return {gun,pose}
+  return {gun,pose,port}
 }
 // The same magazine model appears in the feed and in the spare rack.
 // The exposed brass stack falls by one slot with each shot.

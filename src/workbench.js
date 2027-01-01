@@ -27,10 +27,10 @@ export function workbench(world,models,mount){
       ink.fillRect(23,54,480,37)
       ink.fillRect(423,59,320,58)
     }else{
-      ink.fillRect(163,34,32,280)
-      ink.fillRect(137,231,74,112)
+      ink.fillRect(167,81,24,226)
+      ink.fillRect(151,259,50,73)
       ink.beginPath()
-      ink.moveTo(163,298);ink.lineTo(193,327);ink.lineTo(58,422);ink.lineTo(28,372);ink.fill()
+      ink.moveTo(152,318);ink.lineTo(181,351);ink.lineTo(86,379);ink.lineTo(79,326);ink.fill()
     }
     const mat=new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false})
     const shade=new T.Mesh(new T.PlaneGeometry(rifle?1.12:.238,rifle?.205:.45),mat)
@@ -41,7 +41,7 @@ export function workbench(world,models,mount){
   }
   const spots=[[0,.025,-.32],[4,-.322,-.32],[3,-.17,-.758]]
   const items=spots.map(([mode,x,z])=>{
-    const stand=group(desk,x,mode===3?.94:.947,z)
+    const stand=group(desk,x,mode===3?.94:.935,z)
     const display=models[mode].gun.clone()
     display.rotation.z=-Math.PI/2
     display.position.z=-.048
@@ -106,19 +106,19 @@ export function magazineControls(mount){
     if(!round.free)return ''
     if(!down || !grip.visible){
       holding=pulling=release=false
-      magazine.root.position.y=.103
+      magazine.root.position.y=round.releasing?.124:.103
     }
     local.copy(grip.position).sub(rig.position).applyQuaternion(rig.quaternion.clone().invert())
     const near=Math.hypot(local.x,local.z+.041)<.094
     if(down && !release && grip.visible){
-      if(round.magazine && round.ammo<12){
+      if(round.magazine && round.needsStick){
         if(!pulling && near && local.y>.16 && local.y<.46){
           pulling=true
           start.copy(local)
         }
         if(pulling){
           const lift=Math.max(0,local.y-start.y)
-          magazine.root.position.y=.103+lift
+          magazine.root.position.y=(round.releasing?.124:.103)+lift
           if(lift>.102){
             pulling=false
             release=true
@@ -143,7 +143,7 @@ export function magazineControls(mount){
       }
     }
     if(!round.magazine)return 'Release, then grip the spare on the right'
-    if(!round.ammo)return 'Grip the empty stick and lift it out'
+    if(round.needsStick)return 'Grip the stick and lift it out'
     return ''
   }
   return {reset,show,track}

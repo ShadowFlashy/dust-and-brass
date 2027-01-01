@@ -15,3 +15,5 @@
 !tests/rules.test.js
 !serve.js
 !Play locally.cmd
+!Play with Index.cmd
+src/**/__pycache__/

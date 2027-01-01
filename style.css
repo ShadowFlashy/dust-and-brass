@@ -100,4 +100,8 @@ a{color:var(--gold)}
 #rackbar{position:fixed;inset:4vh 4vw auto;display:flex;align-items:center;justify-content:space-between;pointer-events:none}
 #rackbar span{padding:10px 16px;background:var(--glass);color:var(--paper);font:700 clamp(15px,2vw,24px) Georgia,serif}
 @media(max-width:740px){.tools #table{width:auto;font-size:14px;padding:0 6px}#rackbar button{font-size:14px;padding:0 6px}}
+#digits{display:flex;gap:6px;max-width:90vw;margin:6px auto 10px}
+#digits label{flex:1;min-width:0;color:#e5c08b;font-size:14px}
+#digits input{width:100%;margin:4px 0;pointer-events:auto;accent-color:#e5c08b}
+#glove{min-width:60px}
 

@@ -9,6 +9,7 @@ export class Round {
     this.open=false
     this.ammo=12
     this.magazine=true
+    this.releasing=false
     this.mode = mode
     this.shots = []
     this.score = this.hits = this.errors = 0
@@ -18,15 +19,24 @@ export class Round {
     this.previous = null
   }
   get done() { return !this.free && this.shots.length === order.length }
-  get needsStick(){ return this.mode===2 && this.free && (!this.magazine || this.ammo===0) }
+  get needsStick(){ return this.mode===2 && this.free && (this.releasing || !this.magazine || this.ammo===0) }
   changeStick(){
     if(!this.free || this.mode!==2 || this.ammo===12)return false
+    this.releasing=false
     this.magazine=!this.magazine
     this.ammo=this.magazine?12:0
     this.previous=null
     return true
   }
-  get manual() {return this.free && (this.mode===0 || this.mode===4)}
+  get manual() {return this.free && this.mode!==2}
+  get single() {return this.mode===3 || this.mode===4}
+  beginReload(){
+    if(this.mode!==2)return this.openCylinder()
+    if(!this.free || this.needsStick || this.ammo===12)return false
+    this.previous=null
+    this.releasing=true
+    return true
+  }
   get empty() {return this.manual && this.shots.length===6}
   openCylinder(){
     if(!this.manual || this.open || !this.shots.length) return false
@@ -37,7 +47,7 @@ export class Round {
   }
   load(){
     if(!this.open) return false
-    if(this.mode===4)this.shots.pop()
+    if(this.single)this.shots.pop()
     else this.shots=[]
     this.open=this.shots.length>0
     return true
