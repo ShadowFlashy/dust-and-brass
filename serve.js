@@ -3,12 +3,12 @@ import http from 'node:http'
 import fs from 'node:fs'
 import { extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.woff2':'font/woff2','.svg':'image/svg+xml','.png':'image/png'}
+const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.woff2':'font/woff2','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg'}
 const port=18766
 http.createServer((req,res)=>{
   let path=req.url.split('?')[0]
   if(path==='/') path='/index.html'
-  if(!/^\/(index\.html|game\.js|style\.css|assets\/[\w-]+\.(woff2|svg|png))$/.test(path)){
+  if(!/^\/(index\.html|game\.js|style\.css|assets\/[\w-]+\.(woff2|svg|png|jpg))$/.test(path)){
     res.writeHead(404).end()
     return
   }

@@ -1,20 +1,31 @@
+import {canPaint,metal,timber} from './surfaces.js'
 import * as T from 'three'
 import {batch,group,rod,shape,brass,ink} from './art.js'
 import {radiusOnPlate} from './rules.js'
 
 // Four cans share the same simple flight: a sideways kick and constant gravity.
 export function makeSandbox(world,plates,gun,cylinder){
-  const rack=group(world)
+  const rack=group(world), label=canPaint(), tin=metal(0xc9c9c5)
   const cans=[-2.32,-.79,.79,2.32].map(x=>{
     const y=.96,z=-5.32
     const base=group(rack,x,0,z)
-    rod(base,0x904321,0,.37,0,.32,.74)
-    for(const h of [.07,.57,.72])rod(base,ink,0,h,0,.33,.045)
-    batch(base,false)
+    for(let j=0;j<14;j++){
+      const a=j*2*Math.PI/14
+      const plank=shape(base,new T.BoxGeometry(.143,.8,.042),timber(j%2?0xe5b690:0xfbd7af),.295*Math.sin(a),.345,.295*Math.cos(a))
+      plank.rotation.y=a
+    }
+    rod(base,timber(0xcaa783),0,.741,0,.308,.045,'y',24)
+    for(const h of [.07,.57,.72])rod(base,ink,0,h,0,.329,.038,'y',28)
+    batch(base)
     const face=group(rack,x,y,z)
-    rod(face,0xad281a,0,0,0,.154,.4)
-    for(const h of [-.192,0,.192])rod(face,h?0x9ca5ae:0xffe6be,0,h,0,.16,h?.032:.14)
-    batch(face,false)
+    const can=rod(face,label,0,0,0,.15,.389,'y',36)
+    can.rotation.y=Math.PI/2-x*.16
+    can.castShadow=false
+    const rims=group(face)
+    for(const h of [-.192,-.168,.168,.192])rod(rims,tin,0,h,0,.155,.009,'y',36)
+    rod(rims,ink,0,.2,0,.127,.005,'y',36)
+    rod(rims,tin,0,.203,0,.119,.004,'y',36)
+    batch(rims,false)
     return {x,y,z,face,radius:.186,can:true}
   })
   const objects=[...cans,...plates]
@@ -24,12 +35,12 @@ export function makeSandbox(world,plates,gun,cylinder){
   batch(loader,false)
   const outline=new T.MeshBasicMaterial({color:0x68f9ec})
   const halo=shape(loader,new T.TorusGeometry(.065,.004,6,32),outline,0,0,.036)
-  const socket=shape(cylinder,new T.TorusGeometry(.052,.004,6,32),outline,0,0,.044)
+  const socket=shape(cylinder,new T.TorusGeometry(.044,.002,6,32),outline,0,0,.044)
   socket.castShadow=halo.castShadow=false
   const hinge=rod(gun,brass,0,-.05,-.055,.009,.1,'x')
   hinge.castShadow=false
   for(let i=0;i<6;i++){
-    const hole=rod(cylinder,ink,.021*Math.sin(i*Math.PI/3),.021*Math.cos(i*Math.PI/3),.036,.009,.004,'z')
+    const hole=rod(cylinder,0x161511,.02*Math.sin(i*Math.PI/3),.02*Math.cos(i*Math.PI/3),.032,.008,.003,'z',18)
     hole.castShadow=false
     hole.name='chamber'
   }

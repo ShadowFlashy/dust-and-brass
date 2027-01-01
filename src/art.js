@@ -1,3 +1,5 @@
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {grain,metal,solid,timber} from './surfaces.js'
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
@@ -9,14 +11,21 @@ export function group(parent,x=0,y=0,z=0) {
   return g
 }
 export function shape(parent,geo,color,x,y,z) {
-  const mat=color.isMaterial?color:new T.MeshStandardMaterial({color,flatShading:true,roughness:.83})
+  const mat=color.isMaterial?color:solid(color)
   const m=new T.Mesh(geo,mat)
   m.position.set(x,y,z)
   m.castShadow=m.receiveShadow=true
   parent.add(m)
   return m
 }
-export const box=(p,c,x,y,z,w,h,d)=>shape(p,new T.BoxGeometry(w,h,d),c,x,y,z)
+export function box(p,c,x,y,z,w,h,d){
+  const geo=new T.BoxGeometry(w,h,d)
+  if(c.name==='timber')grain(geo,w,h,d)
+  return shape(p,geo,c,x,y,z)
+}
+function rounded(p,c,x,y,z,w,h,d,r=.002){
+  return shape(p,new RoundedBoxGeometry(w,h,d,2,r),c,x,y,z)
+}
 export function rod(p,c,x,y,z,r,h,axis='y',sides=12,rTop=r) {
   const m=shape(p,new T.CylinderGeometry(rTop,r,h,sides),c,x,y,z)
   if(axis==='z') m.rotation.x=Math.PI/2
@@ -35,26 +44,31 @@ export function batch(root,shadows=true) {
     root.traverse(m=>{if(m.isMesh) m.castShadow=m.receiveShadow=shadows})
     return
   }
-  const pieces=[]
+  // A draw call can share one surface finish. Preserve UVs and put the
+  // individual tints in vertex colours, then merge each finish separately.
+  const sets=new Map()
   root.updateWorldMatrix(true,true)
   const inverse=root.matrixWorld.clone().invert()
   root.traverse(m=>{
-    if(!m.isMesh) return
+    if(!m.isMesh)return
     const geo=m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone()
     geo.applyMatrix4(new T.Matrix4().multiplyMatrices(inverse,m.matrixWorld))
-    geo.deleteAttribute('uv')
     const data=new T.BufferAttribute(new Float32Array(geo.attributes.position.count*3),3)
     const c=m.material.color
-    for(let i=0;i<data.count;i++) data.setXYZ(i,c.r,c.g,c.b)
+    for(let i=0;i<data.count;i++)data.setXYZ(i,c.r,c.g,c.b)
     geo.setAttribute('color',data)
-    pieces.push(geo)
+    const key=m.material.name
+    if(!sets.has(key))sets.set(key,{material:m.material.clone(),pieces:[]})
+    sets.get(key).pieces.push(geo)
     m.geometry.dispose()
-    m.material.dispose()
   })
   root.clear()
-  const m=shape(root,mergeGeometries(pieces),new T.MeshStandardMaterial({vertexColors:true,flatShading:true}),0,0,0)
-  m.castShadow=m.receiveShadow=shadows
-  return m
+  for(const {material,pieces} of sets.values()){
+    material.vertexColors=true
+    material.color.set(0xffffff)
+    const m=shape(root,mergeGeometries(pieces),material,0,0,0)
+    m.castShadow=m.receiveShadow=shadows
+  }
 }
 export function card(p,x,y,z,w,h,paint) {
   const canvas=document.createElement('canvas')
@@ -68,42 +82,57 @@ export function card(p,x,y,z,w,h,paint) {
   if(paint) mesh.paint(paint)
   return mesh
 }
-export const ink=0x202632, brass=0xe6a846, wood=0x944022
+export const ink=metal(0x434950), brass=metal(0xe4b464), wood=timber(0xd88659)
+const nickel=metal(0xb9bec1),iron=metal(0x73787b), blue=metal(0x34383d)
 export function revolver(parent) {
   const gun=group(parent), frame=group(gun)
   // The barrel points along local -Z, the WebXR target ray.
-  rod(frame,ink,0,0,-.177,.018,.226,'z',10)
-  rod(frame,brass,0,0,-.275,.019,.012,'z')
-  rod(frame,0x3c4651,0,-.019,-.16,.009,.18,'z')
-  box(frame,brass,0,.021,-.257,.005,.012,.014)
-  box(frame,brass,0,0,-.042,.048,.077,.105)
-  box(frame,ink,0,.035,-.042,.034,.013,.106)
+  rod(frame,ink,0,0,-.183,.014,.222,'z',32,.012)
+  for(const z of [-.29,-.093,-.087])rod(frame,iron,0,0,z,.0146,.003,'z',32)
+  rod(frame,blue,.01,-.014,-.174,.006,.178,'z',16)
+  rounded(frame,nickel,0,.017,-.273,.003,.01,.021)
+  rounded(frame,ink,0,.029,-.047,.023,.009,.099)
+  rounded(frame,blue,0,-.03,-.046,.031,.011,.11)
+  rounded(frame,iron,0,-.001,-.088,.037,.057,.016,.005)
+  rounded(frame,ink,0,-.004,.003,.045,.066,.036,.009)
+  rod(frame,ink,0,0,-.009,.033,.014,'z',40)
+  rod(frame,nickel,0,0,-.016,.031,.002,'z',40)
   for(const s of [-1,1]) {
-    box(frame,ink,s*.015,.045,.002,.009,.014,.017)
-    rod(frame,brass,s*.025,0,-.004,.012,.008,'x')
-    rod(frame,ink,s*.03,0,-.004,.005,.004,'x')
+    rounded(frame,iron,s*.012,.029,.008,.01,.013,.024)
+    rod(frame,iron,s*.023,0,.006,.008,.003,'x',18)
+    for(const [y,z] of [[0,.006],[-.021,.001]]){
+      rod(frame,nickel,s*.024,y,z,.004,.002,'x',18)
+      box(frame,blue,s*.0251,y,z,.0004,.001,.006).rotation.x=.5
+    }
+    rod(frame,brass,s*.011,.033,-.047,.0007,.088,'z',8)
   }
   const cylinder=group(gun,0,0,-.048)
-  rod(cylinder,0x424957,0,0,0,.037,.07,'z',18)
-  for(const z of [-.031,.031]) rod(cylinder,brass,0,0,z,.038,.004,'z',18)
+  rod(cylinder,iron,0,0,0,.031,.062,'z',48)
+  for(const z of [-.03,.03]) rod(cylinder,nickel,0,0,z,.0314,.0014,'z',48)
   for(let i=0;i<6;i++){
     const a=i*Math.PI/3
-    rod(cylinder,ink,.032*Math.sin(a),.032*Math.cos(a),-.004,.007,.041,'z')
+    const flute=group(cylinder)
+    flute.rotation.z=a
+    rounded(flute,ink,0,.0305,-.009,.013,.002,.043,.001)
+    rounded(flute,blue,0,.031,.02,.005,.0015,.008)
   }
-  const grip=group(frame,0,-.064,.02)
+  const grip=group(frame,0,-.078,.034)
   grip.rotation.x=-.38
-  box(grip,brass,0,-.005,0,.042,.113,.054)
-  box(grip,wood,0,-.005,.002,.046,.103,.057)
-  box(grip,0x53271e,0,-.055,0,.047,.012,.063)
-  for(let i=0;i<11;i++) box(grip,0x743118,0,-.041+i*.007,.03,.044,.002,.003)
-  rod(grip,brass,0,.01,0,.012,.049,'x',10)
-  const guard=shape(frame,new T.TorusGeometry(.025,.003,6,16),brass,0,-.043,-.032)
+  rounded(grip,brass,0,.003,0,.029,.108,.053,.008)
+  for(const s of [-1,1]){
+    rounded(grip,wood,s*.012,0,0,.019,.099,.056,.009)
+    rod(grip,brass,s*.022,-.007,0,.005,.002,'x',20)
+    rod(grip,blue,s*.023,-.007,0,.003,.001,'x',20)
+  }
+  rounded(grip,brass,0,-.051,0,.046,.006,.059)
+  const guard=shape(frame,new T.TorusGeometry(.025,.0028,8,36),brass,0,-.041,-.028)
   guard.rotation.y=Math.PI/2
-  box(frame,ink,0,-.048,-.033,.008,.024,.007).rotation.x=.32
-  const hammer=group(gun,0,.014,.008)
-  box(hammer,0x48515b,0,.016,.009,.014,.041,.016).rotation.x=.42
-  box(hammer,brass,0,.035,.02,.025,.009,.02)
-  for(let i=-1;i<=1;i++) box(hammer,ink,0,.04,.02+i*.005,.021,.002,.002)
+  guard.scale.y=.8
+  rounded(frame,iron,0,-.046,-.024,.007,.023,.006).rotation.x=.28
+  const hammer=group(gun,0,.008,.018)
+  rounded(hammer,iron,0,.016,.004,.012,.042,.014,.004).rotation.x=.26
+  rounded(hammer,nickel,0,.034,.018,.016,.008,.032).rotation.x=-.26
+  for(let i=0;i<7;i++)box(hammer,ink,0,.036+i*.0008,.012+i*.003,.015,.0016,.0012)
   batch(frame,false)
   batch(cylinder,false)
   batch(hammer,false)
@@ -111,18 +140,18 @@ export function revolver(parent) {
 }
 export function gatling(parent) {
   const rig=group(parent), body=group(rig), rotor=group(rig)
-  rod(body,0x9c5e28,0,0,0,.094,.19,'z',20)
-  for(const z of [-.09,.06,.098]) rod(body,brass,0,0,z,.099,.016,'z',20)
-  rod(body,ink,0,0,.11,.08,.019,'z',20)
+  rod(body,metal(0xb88245),0,0,0,.094,.19,'z',40)
+  for(const z of [-.09,.06,.098]) rod(body,brass,0,0,z,.099,.016,'z',40)
+  rod(body,ink,0,0,.11,.08,.019,'z',40)
   rod(body,brass,0,0,.123,.04,.02,'z',12)
   box(body,wood,-.115,-.04,.104,.046,.16,.053)
-  rod(body,brass,0,.13,0,.053,.094,'y',10,.072)
+  rod(body,brass,0,.13,0,.053,.094,'y',32,.072)
   rod(body,ink,0,.179,0,.074,.013)
   for(let i=0;i<6;i++){
     const a=i*Math.PI/3
     const x=.054*Math.cos(a),y=.054*Math.sin(a)
     rod(rotor,ink,x,y,-.365,.021,.56,'z')
-    rod(rotor,0x5c6366,x,y,-.637,.024,.024,'z')
+    rod(rotor,iron,x,y,-.637,.024,.024,'z')
   }
   for(const z of [-.15,-.4,-.575]) rod(rotor,brass,0,0,z,.083,.033,'z',18)
   rod(body,brass,.135,0,.016,.026,.13,'x')
@@ -131,6 +160,14 @@ export function gatling(parent) {
   rod(crank,ink,0,0,0,.021,.024,'x')
   rod(crank,wood,.054,.13,0,.023,.12,'x')
   rod(crank,brass,.116,.13,0,.026,.012,'x')
+  for(let i=0;i<12;i++){
+    const a=i*Math.PI/6
+    rod(body,nickel,.069*Math.sin(a),.069*Math.cos(a),.122,.006,.009,'z',6)
+  }
+  for(const y of [.11,.125,.166])rod(body,brass,0,y,0,.055+(y-.08)*.2,.005,'y',36)
+  rod(body,iron,0,.181,0,.071,.008,'y',36)
+  rod(body,blue,0,.186,0,.063,.003,'y',36)
+  for(const z of [-.17,-.55])rod(rotor,iron,0,0,z,.08,.008,'z',36)
   batch(body,false)
   batch(rotor,false)
   batch(crank,false)

@@ -19,7 +19,7 @@ renderer.shadowMap.type=T.PCFSoftShadowMap
 renderer.shadowMap.autoUpdate=false
 renderer.shadowMap.needsUpdate=true
 const scene=new T.Scene()
-scene.fog=new T.FogExp2(0xffc68c,.023)
+scene.fog=new T.FogExp2(0xd8c6ae,.015)
 const camera=new T.PerspectiveCamera(54,1,.025,200)
 const world=group(scene)
 const {plates,wheel}=makeRange(world)
@@ -28,7 +28,16 @@ const {rig,rotor,crank}=gatling(world)
 const sandbox=makeSandbox(world,plates,gun,cylinder)
 const dot=ball(world,new T.MeshBasicMaterial({color:0x9fffff}),0,0,0,.03,undefined,undefined,1)
 const grip=ball(world,new T.MeshBasicMaterial({color:0xffe6a1}),0,0,0,.03,undefined,undefined,1)
-const flash=ball(world,new T.MeshBasicMaterial({color:0xffed94}),0,0,0,.05)
+const flare=document.createElement('canvas')
+flare.width=flare.height=128
+const ctx=flare.getContext('2d')
+const fade=ctx.createRadialGradient(64,64,0,64,64,64)
+for(const [r,colour] of [[0,'#fff8cd'],[.18,'#ffb532be'],[.52,'#f6741a4a'],[1,'#ff6a0900']])fade.addColorStop(r,colour)
+ctx.fillStyle=fade
+ctx.fillRect(0,0,128,128)
+const flash=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(flare),blending:T.AdditiveBlending,depthWrite:false}))
+flash.scale.setScalar(.17)
+world.add(flash)
 for(const m of [dot,grip,flash]) m.castShadow=m.visible=false
 const board=card(world,0,3.54,-6.45,5.9,1.08)
 const aim=new T.Raycaster(), point=new T.Vector2()
@@ -90,6 +99,7 @@ function updateLabels(){
 function reset(mode=round.mode){
   round=new Round(mode,free)
   sandbox.reset(free)
+  renderer.shadowMap.needsUpdate=true
   motion=new ThumbMotion()
   drag=false
   fired=-1000
@@ -140,8 +150,6 @@ function fire(){
   sound.shot(result)
   pulse(.46,65)
   message(round.open?'Empty • Reload':result===15?'Bullseye  +15':result? 'Hit  +10':'Miss')
-  flash.position.set(0,0,rig.visible?-.68:-.32)
-  flash.position.applyQuaternion((rig.visible?rig:gun).quaternion).add((rig.visible?rig:gun).position)
   updateLabels()
   if(round.done){
     const row={input:vr?'VR':'Desktop',mode:names[round.mode],hits:round.hits,score:round.score,
@@ -243,6 +251,7 @@ function headset(frame,t){
     const {position,orientation}=head.transform
     const yaw=new T.Euler().setFromQuaternion(new T.Quaternion().copy(orientation),'YXZ').y
     world.rotation.y=yaw
+    scene.environmentRotation.y=yaw+.48
     world.position.copy(position)
     world.position.y-=1.6
     world.updateMatrixWorld(true)
@@ -335,6 +344,7 @@ $('vr').onclick=async()=>{
       activeSource=null
       world.position.set(0,0,0)
       world.rotation.y=0
+      scene.environmentRotation.y=.48
       dot.visible=grip.visible=board.visible=false
       resize()
       reset()
@@ -409,8 +419,13 @@ renderer.setAnimationLoop((_,frame)=>{
   if(free)sandbox.animate(t,round.open,leftHanded && vr,vr)
   else if(!round.done) plates[round.target].arrow.position.y=.81+.047*Math.sin(t*.004)
   const kick=Math.max(0,1-(t-fired)/175)
-  flash.visible=t-fired<60
-  gun.rotateX(kick*.14)
+  gun.rotateX(kick*.12)
+  flash.visible=t-fired<62 && !round.open
+  if(flash.visible){
+    const prop=rig.visible?rig:gun
+    flash.material.opacity=1-(t-fired)/62
+    flash.position.set(0,0,rig.visible?-.68:-.32).applyQuaternion(prop.quaternion).add(prop.position)
+  }
   hammer.rotation.x=round.hammer*.98
   cylinder.rotation.z=(round.shots.length+round.hammer)*Math.PI/3
   rotor.rotation.z=crank.rotation.x=round.angle

@@ -42,8 +42,10 @@ Use Node.js 22 and npm. Run `npm ci`, then `npm test` and `npm run build` after 
 - [sandbox.js](src/sandbox.js) handles moving plates, can flight and the two-handed reload.
 - [controls.js](src/controls.js) maps WebXR controller values and checks crank grip distance.
 - [main.js](src/main.js) connects desktop input and XR poses to the same rules, then updates the scene, scoreboard and CSV.
-- [art.js](src/art.js) and [range.js](src/range.js) build the scene from geometry. [sound.js](src/sound.js) creates brief effects with Web Audio.
+- [art.js](src/art.js) and [range.js](src/range.js) build the scene from geometry. [surfaces.js](src/surfaces.js) loads material maps and draws the weathering, labels, target paint and foliage. [sound.js](src/sound.js) creates brief effects with Web Audio.
 
 The interaction models thumb intent from controls. It does not measure a skeletal thumb joint. Haptics are optional. Automated tests cover the rules. Real controller mapping, reach and comfort need to be evaluated on the target headset.
 
-Developed with assistance from OpenAI Codex. The original Western scene uses [Three.js](assets/Three-LICENSE.txt), [Rye](assets/Rye-LICENSE.txt) and [Barlow Condensed](assets/Barlow-LICENSE.txt).
+Developed with assistance from OpenAI Codex. The Western scene uses [Three.js](assets/Three-LICENSE.txt) and [Barlow Condensed](assets/Barlow-LICENSE.txt). [Rye](assets/Rye-LICENSE.txt) is included with the project.
+
+The [CC0 assets from Poly Haven](https://polyhaven.com/license) are packaged locally. [Rogland Sunset](https://polyhaven.com/a/rogland_sunset) supplies the distant landscape and reflections, [Dry Ground Rocks](https://polyhaven.com/a/dry_ground_rocks) supplies the gravel and [Rough Wood](https://polyhaven.com/a/rough_wood) supplies the timber. The gameplay objects, buildings, grass, rocks and windmill are 3D geometry. The panorama is distant scenery and has no collision.
