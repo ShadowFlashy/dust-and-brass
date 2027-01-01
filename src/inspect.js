@@ -1,7 +1,8 @@
+import {revolver} from './revolver.js'
 import {glove} from './hands.js'
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
-import {revolver,gatling,rifle} from './art.js'
+import {gatling,rifle} from './art.js'
 
 // Inspection is a separate camera on copies of the game props. Its slow
 // demonstration loop never calls the game rules or writes a Study result.
@@ -52,8 +53,11 @@ export function inspection(renderer,range){
     }else if(isRifle){
       orbit.target.set(0,-.11,-.16)
       camera.position.set(-1.11*scale,.21,.46*scale)
+    }else if(full){
+      orbit.target.set(0,-.011,-.014)
+      camera.position.set((sideGate?.112:-.112)*scale,.092*scale,.151*scale)
     }else{
-      orbit.target.set(0,-.044,-.074)
+      orbit.target.set(0,-.050,-.074)
       camera.position.set((sideGate?.409:-.409)*scale,.064,.091*scale)
     }
     orbit.update()
@@ -76,14 +80,14 @@ export function inspection(renderer,range){
     mount.rig.visible=mount.fork.visible=mount.feet.visible=big
     $('model').textContent=big?'Gatling':isRifle?'Lever rifle':sideGate?'Gate revolver':'Top break'
     $('switchProp').textContent=big?'View rifle':isRifle?'View side gate':sideGate?'View top break':'View Gatling'
-    $('wide').hidden=!big
+    $('wide').hidden=isRifle
     if(testing){
       longGun.gun.visible=pistol.gun.visible=gated.gun.visible=false
       mount.rig.visible=mount.fork.visible=mount.feet.visible=false
       $('model').textContent='Finger movement'
       $('wide').hidden=true
     }
-    $('wide').textContent='Show tripod'
+    $('wide').textContent=big?'Show tripod':'Hammer view'
     frame()
   }
   function toggle(mode){
@@ -103,7 +107,7 @@ export function inspection(renderer,range){
   $('switchProp').onclick=()=>setModel(showBig?3:isRifle?4:sideGate?0:2)
   $('wide').onclick=()=>{
     full=!full
-    $('wide').textContent=full?'Close up':'Show tripod'
+    $('wide').textContent=showBig?(full?'Close up':'Show tripod'):(full?'Full view':'Hammer view')
     frame()
   }
   $('playMotion').onclick=()=>{

@@ -23,7 +23,7 @@ export function box(p,c,x,y,z,w,h,d){
   if(c.name==='timber')grain(geo,w,h,d)
   return shape(p,geo,c,x,y,z)
 }
-function rounded(p,c,x,y,z,w,h,d,r=.002){
+export function rounded(p,c,x,y,z,w,h,d,r=.002){
   return shape(p,new RoundedBoxGeometry(w,h,d,2,r),c,x,y,z)
 }
 export function rod(p,c,x,y,z,r,h,axis='y',sides=12,rTop=r) {
@@ -120,9 +120,9 @@ function wheel(p,x,y,z,r,count,axis){
   return hub
 }
 
-// The two silhouettes share the same animation API. Points in a profile are
-// in the side view, along the prop and up. Rounded sides catch the light in VR.
-function relief(root,finish,path,width,bevel=.00065){
+// Each profile uses side-view points along the prop and up.
+// A small bevel catches the light along the edges.
+export function relief(root,finish,path,width,bevel=.00065){
   const drawing=new T.Shape()
   drawing.moveTo(-path[0][0],path[0][1])
   for(const [z,y,a,b,c,d] of path.slice(1)){
@@ -138,154 +138,6 @@ function relief(root,finish,path,width,bevel=.00065){
   return shape(root,geo,finish,0,0,0)
 }
 
-// Vary the radius along the drum so the six scallops are visible in silhouette.
-function drum(c,finish){
-  const pos=[],uv=[],faces=[],n=108
-  const rows=[[-.020,0,.0194],[-.019,1,.020],[-.012,1,.020],[.005,1,.020],[.008,.78,.020],[.010,.42,.020],[.011,0,.020],[.0188,0,.020],[.0198,0,.0193]]
-  for(const [j,[z,taper,base]] of rows.entries()){
-    for(let i=0;i<=n;i++){
-      const a=i*2*Math.PI/n
-      const u=Math.abs((i%18)-9)/4.3
-      const depth=Math.max(0,1-u*u)
-      const r=base-.00235*depth*taper
-      pos.push(r*Math.sin(a),r*Math.cos(a),z)
-      uv.push(i/n,z*7)
-      const k=j*(n+1)+i
-      if(j && i)faces.push(k-n-2,k-1,k,k-n-2,k,k-n-1)
-    }
-  }
-  const geo=new T.BufferGeometry()
-  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
-  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
-  geo.setIndex(faces)
-  geo.computeVertexNormals()
-  shape(c,geo,finish,0,0,0)
-  for(const end of [-1,1]){
-    rod(c,iron,0,0,end*.01955,.0194,.0006,'z',54)
-    rim(c,nickel,0,0,end*.0197,.01925,.00027)
-  }
-  for(let i=0;i<6;i++){
-    const sector=group(c)
-    sector.rotation.z=i*Math.PI/3
-    for(const s of [-1,1]){
-      rod(sector,0x151316,0,.013,s*.0199,.00555,.00045,'z',22)
-      rim(sector,ink,0,.013,s*.0201,.0055,.00036)
-    }
-    const notch=group(sector)
-    notch.rotation.z=.12
-    box(notch,blue,0,.020,.0145,.0031,.00014,.005)
-    rod(notch,nickel,.00165,.0201,.0145,.00018,.005,'z',6)
-    box(sector,nickel,0,.006,.0203,.0028,.006,.0007)
-  }
-  bolt(c,0,0,.0207,.004,'z')
-}
-
-export function revolver(parent,gated=false){
-  const gun=group(parent),fixed=group(gun)
-  const steel=metal(gated?0x455362:0x374151)
-  const satin=metal(gated?0x8e8072:0x636471)
-  const walnut=timber(gated?0xbd7340:0xc57944)
-  const hinge=group(gun,0,-.015,-.061),frame=group(hinge,0,.015,.061)
-  const barrelEnd=gated?-.244:-.226
-  const length=-barrelEnd-.046
-  const axis=.013
-  rod(frame,steel,0,axis,barrelEnd+length/2,gated?.0081:.0085,length,'z',48,.0097)
-  for(const z of [-.055,-.052])rod(frame,satin,0,axis,z,.0101,.001,'z',40)
-  rod(frame,0x0e0e10,0,axis,barrelEnd,.00565,.0004,'z',32)
-  rim(frame,nickel,0,axis,barrelEnd,.00705,.00066)
-  const sight=group(frame,0,gated?.0207:.0278,barrelEnd+.014)
-  relief(sight,nickel,[[-.009,0],[-.006,.005,.004,.006,.008,0]],.0019,.00028)
-  if(gated){
-    // Separate silhouette for the fixed frame and right side ejector housing.
-    rod(frame,steel,.006,.002,-.116,.005,.128,'z',24)
-    rod(frame,iron,.006,.002,-.181,.0031,.004,'z',24)
-    relief(frame,steel,[[-.179,.005],[-.168,.008],[-.049,.009],[-.049,.001],[-.174,.001]],.006).position.x=.005
-    ball(frame,satin,.008,-.004,-.175,.006,.002,.005,2)
-    relief(frame,satin,[[-.063,.017],[-.055,.024],[-.006,.023],[.002,.019],[-.008,.021],[-.051,.020],[-.051,-.017],[-.059,-.012]],.019)
-    rod(frame,iron,0,.0001,-.059,.004,.014,'z',24)
-    rod(frame,steel,0,.0001,-.065,.005,.004,'z',24)
-    relief(frame,satin,[[-.059,-.01],[-.051,-.022],[-.004,-.021],[.005,-.029],[-.044,-.029],[-.059,-.023]],.019)
-  }else{
-    relief(frame,steel,[[barrelEnd+.002,.017],[barrelEnd+.002,.028],[-.007,.028],[-.003,.022],[-.046,.021],[-.052,.017]],.01,.0007)
-    relief(frame,steel,[[-.137,.006],[-.113,.006,-.12,-.001,-.102,-.001],[-.082,-.001],[-.072,-.001,-.071,-.011,-.068,-.014],[-.052,-.014],[-.047,.015],[-.088,.011]],.014,.0013)
-    for(const s of [-1,1]){
-      rod(frame,satin,.005*s,.0254,-.131,.0005,.181,'z',8)
-      rod(frame,iron,.0048*s,.0278,-.136,.00071,.173,'z',8)
-    }
-    rod(frame,steel,0,-.015,-.061,.012,.025,'x',36)
-    for(const s of [-1,1]){
-      rim(frame,satin,s*.0125,-.015,-.061,.0116,.00055,'x')
-      bolt(frame,s*.013,-.015,-.061,.0042)
-    }
-    relief(fixed,steel,[[-.062,-.026],[-.056,-.021],[-.006,-.020],[.002,-.028],[-.047,-.029]],.019)
-  }
-  const cylinder=group(hinge,0,.015,.034)
-  drum(cylinder,gated?steel:satin)
-  // Recoil shield, lock plate and sweeping backstrap.
-  rod(fixed,satin,0,0,-.005,.0202,.0034,'z',48)
-  ball(fixed,steel,0,0,-.003,.020,.020,.010,3)
-  const body=gated?
-    [[-.006,.015],[.009,.013],[.017,.006,.028,.004],[.044,-.007],[.046,-.016],[.028,-.033],[.012,-.029],[-.006,-.028]]:
-    [[-.006,.017],[.007,.017],[.009,.008,.035,.01,.058,-.017],[.043,-.043],[.028,-.025,.009,-.03],[-.006,-.026]]
-  relief(fixed,gated?satin:steel,body,.022,.0014)
-  const back=gated?
-    [[.012,-.023],[.023,-.01],[.044,-.01],[.03,-.034,.062,-.081,.075,-.087],[.076,-.096],[.023,-.096],[.02,-.091],[.028,-.068,.022,-.038,.012,-.035]]:
-    [[.012,-.021],[.034,-.003],[.066,-.009,.089,-.070,.095,-.091],[.093,-.095,.043,-.095,.043,-.093],[.05,-.049,.043,-.024,.012,-.03]]
-  relief(fixed,gated?brass:satin,back,.020,.0012)
-  const gripPath=gated?
-    [[.024,-.021],[.035,-.011],[.04,-.011],[.031,-.04,.061,-.082,.072,-.087],[.073,-.093],[.024,-.093],[.032,-.070,.024,-.04,.021,-.035]]:
-    [[.041,-.028],[.041,-.016,.055,-.013,.061,-.018],[.078,-.036,.088,-.078,.092,-.09],[.091,-.093,.052,-.093,.046,-.091],[.05,-.063,.05,-.042,.041,-.031]]
-  const stock=relief(fixed,walnut,gripPath,.026,.0022)
-  const v=stock.geometry.attributes.position
-  for(let i=0;i<v.count;i++){
-    const amount=Math.sin(Math.PI*T.MathUtils.clamp((-v.getY(i)-.012)/.082,0,1))
-    v.setX(i,v.getX(i)*(.88+.21*amount))
-  }
-  stock.geometry.computeVertexNormals()
-  for(const s of [-1,1]){
-    const z=gated?.042:.069
-    rim(fixed,brass,s*.0162,-.062,z,.0039,.00062,'x')
-    bolt(fixed,s*.0165,-.062,z,.003)
-    for(const [y,b,r] of [[-.014,.01,.0028],[-.009,gated?.023:.038,.0026],[.009,.001,.0035]])bolt(fixed,s*.0124,y,b,r)
-    if(!gated)bolt(frame,s*.0057,.024,-.026,.0026)
-    const plate=group(fixed,s*.0127,0,0)
-    curved(plate,satin,[[0,-.023,.004],[0,-.022,.023],[0,-.015,gated?.028:.041],[0,-.009,gated?.028:.042]],.00039)
-  }
-  // An oval guard and curved trigger share the grip frame.
-  const guard=gated?brass:satin
-  curved(fixed,guard,[[0,-.027,-.031],[0,-.034,-.025],[0,-.044,-.026],[0,-.053,-.02],[0,-.056,-.006],[0,-.054,.006],[0,-.047,.012],[0,-.034,.014],[0,-.028,.021]],.0018).scale.x=2.15
-  const trigger=group(gun,0,-.026,.0005)
-  relief(trigger,nickel,[[-.006,0],[.005,-.008,.004,-.015,-.002,-.023],[.009,-.016,.007,-.004,.003,0]],.005,.00055)
-  const hammer=group(gun,0,.003,.004)
-  relief(hammer,satin,[[-.009,-.004],[-.009,.017],[.001,.021],[.01,.019,.012,.021,.022,.031],[.025,.03],[.017,.016,.009,.017,.007,.006],[.006,-.005]],.008,.0009)
-  for(let i=0;i<8;i++)rod(hammer,nickel,0,.0225+i*.00137,.013+i*.00136,.0006,.0102,'x',8)
-  const gate=group(gun,.012,-.007,-.004)
-  ball(gate,satin,.003,.011,0,.0071,.0118,.006,3)
-  rod(gate,steel,.003,.001,.004,.0028,.009,'x',20)
-  bolt(gate,.008,.001,.004,.002)
-  gate.visible=gated
-  const port=rod(gun,0x161316,.012,.007,.004,.0056,.006,'z',24)
-  port.visible=gated
-  const latch=group(gun,0,.01,0)
-  latch.visible=!gated
-  for(const s of [-1,1]){
-    relief(latch,steel,[[-.006,-.005],[-.005,.009],[-.011,.019],[-.004,.022],[.004,.016],[.005,-.003]],.003).position.x=s*.007
-    bolt(latch,s*.0095,.001,0,.0036)
-  }
-  rounded(latch,satin,0,.017,-.007,.019,.004,.006)
-  for(const part of [fixed,frame,cylinder,hammer,trigger,gate,latch])batch(part,false)
-  gun.traverse(m=>{m.castShadow=false})
-  function pose(travel,index,swing,press){
-    hammer.rotation.x=travel*.98
-    trigger.rotation.x=-press*.39
-    cylinder.rotation.z=index*Math.PI/3
-    latch.rotation.x=Math.min(1,swing*6)*.57
-    gate.rotation.z=-swing*1.6
-    hinge.rotation.x=gated?0:-1.24*T.MathUtils.smoothstep(swing,.1,1)
-  }
-  pose(0,0,0,0)
-  return {gun,hammer,cylinder,pose,port,barrelEnd}
-}
 // Separate the planted feet, the yawing fork and the tilting barrel assembly.
 // The latter two share a pivot but only the fork turns about the vertical.
 export function gatling(parent) {

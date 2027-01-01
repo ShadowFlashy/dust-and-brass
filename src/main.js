@@ -1,3 +1,4 @@
+import {revolver} from './revolver.js'
 import {makeHands} from './hands.js'
 import {makeEffects} from './effects.js'
 import {workbench,magazineControls} from './workbench.js'
@@ -9,7 +10,7 @@ import {inspection} from './inspect.js'
 import * as T from 'three'
 import {Round, names, order, radiusOnPlate} from './rules.js'
 import {readPad, crankAngle, ThumbMotion} from './controls.js'
-import {group,ball,card,revolver,gatling,rifle} from './art.js'
+import {group,ball,card,gatling,rifle} from './art.js'
 import {makeRange} from './range.js'
 import {makeSandbox} from './sandbox.js'
 import * as sound from './sound.js'
@@ -50,6 +51,7 @@ let atBench=false,stowed=false
 function toggleTable(){
   if(stage!==0 || studio.active || vr)return
   atBench=!atBench
+  hands.hide()
   $('hud').hidden=atBench
   $('rackbar').hidden=!atBench
   view.style.cursor='default'
@@ -73,7 +75,7 @@ function drawBench(){
   renderer.render(scene,tableCam)
 }
 let stage=free?0:1,challenge=new Challenge(stage)
-let hover=-1,touching=false,swing=0,previousFrame=0,dryTime=-1000
+let lockedAt=-1000,hover=-1,touching=false,swing=0,previousFrame=0,dryTime=-1000
 const sandbox=makeSandbox(world,plates,gun,cylinder)
 const dot=ball(world,new T.MeshBasicMaterial({color:0x9fffff}),0,0,0,.03,undefined,undefined,1)
 const grip=ball(world,new T.MeshBasicMaterial({color:0xffe6a1}),0,0,0,.016,undefined,undefined,1)
@@ -191,7 +193,7 @@ function reset(mode=round.mode){
   renderer.shadowMap.needsUpdate=true
   motion=new ThumbMotion()
   drag=false
-  fired=dryTime=-1000
+  lockedAt=fired=dryTime=-1000
   feedback=endLabel=$('toast').textContent=''
   pistol.gun.visible=gated.gun.visible=repeater.gun.visible=false
   gun=mode===4?gated.gun:mode===3?repeater.gun:pistol.gun
@@ -255,6 +257,7 @@ function cock(amount){
   const locked=round.thumb(amount,now())
   if(canMeasure) motion.sample(amount,aim.ray.direction,locked)
   if(locked){
+    lockedAt=now()
     sound.click()
     pulse(.22,45)
     updateLabels()
@@ -317,8 +320,9 @@ function placeStand(){
 function desktopRay(){
   aim.setFromCamera(point,camera)
   const shift=Math.min(1,camera.aspect/.98)
-  gun.position.copy(camera.position).add(new T.Vector3(.13*shift,-.157,-.39))
+  gun.position.copy(camera.position).add(new T.Vector3(.126*shift,-.131,-.33))
   gun.quaternion.setFromUnitVectors(new T.Vector3(0,0,-1),aim.ray.at(6,new T.Vector3()).sub(gun.position).normalize())
+  gun.rotateZ(.104)
   if(round.mode===3){
     gun.position.set(camera.position.x+.121*shift,camera.position.y-.124,camera.position.z-.34)
     gun.quaternion.setFromUnitVectors(new T.Vector3(0,0,-1),aim.ray.at(6,new T.Vector3()).sub(gun.position).normalize())
@@ -717,12 +721,20 @@ renderer.setAnimationLoop((_,frame)=>{
   effects.animate(t)
   const stroke=Math.max(0,1-(t-Math.max(fired,dryTime))/130)
   if(round.mode===3)repeater.pose(lever.travel,round.cocked?1:0,stroke,swing)
-  else (round.mode===4?gated:pistol).pose(Math.max(round.hammer,round.mode===0||round.mode===4?Math.max(0,1-(t-fired)/48):0),round.shots.length+round.hammer,swing,stroke)
+  else if(round.mode!==2){
+    // The mouse has no analogue travel. Ease the thumb onto the hammer,
+    // then let go while the hammer remains locked. VR uses the live stick.
+    const manual=round.mode===0 || round.mode===4
+    const travel=vr?round.hammer:round.hammer*T.MathUtils.smoothstep(t-lockedAt,25,142)
+    const release=manual?Math.max(0,1-(t-fired)/48):0
+    const prop=round.mode===4?gated:pistol
+    prop.pose(Math.max(travel,release),round.shots.length+travel,swing,stroke)
+  }
   mount.turn(round.angle)
   if(vr){
     hands.update(frame,t,dt,gun,round,leftHanded,setPose,stroke,lever,stowed,renderer.xr.getReferenceSpace())
     grip.visible=false
-  }
+  }else hands.desktop(gun,round,stroke,dt,t-lockedAt)
   if(!vr) {
     if(round.mode===2) $('arm').style.transform='rotate('+round.angle+'rad)'
     const clock=stage===2?Math.max(0,Math.ceil((challenge.deadline-t)/1000))+'s':stage===3?Math.min(5,challenge.attempts+1)+'/5':free?String(round.hits):(round.elapsed(t)/1000).toFixed(1)+'s'

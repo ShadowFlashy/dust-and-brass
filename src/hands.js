@@ -201,5 +201,13 @@ export function makeHands(world){
     }
     mode=[...new Set(type)].join(' + ')
   }
-  return {hide,update,get mode(){return mode},start(){feed.start()},stop(){feed.stop();hide();mode=''}}
+  function desktop(gun,round,stroke,dt,elapsed){
+    const hand=pair.right
+    hand.root.visible=gun.visible && round.mode!==3 && round.mode!==2
+    if(!hand.root.visible)return
+    hand.attach(gun,.029,-.058,round.mode===4?.108:.126)
+    const press=round.cocked?T.MathUtils.smoothstep(elapsed,0,85)*(1-T.MathUtils.smoothstep(elapsed,150,276)):0
+    hand.pose([.22,stroke,.97,.96,.96],dt,true,press)
+  }
+  return {hide,update,desktop,get mode(){return mode},start(){feed.start()},stop(){feed.stop();hide();mode=''}}
 }
