@@ -1,3 +1,4 @@
+import {lockTravel} from './rules.js'
 import {closeGrip,gripPose} from './grips.js'
 import {sleeve} from './sleeve.js'
 import * as T from 'three'
@@ -165,7 +166,7 @@ export function glove(parent,side){
     if(kind==='forearm')contact.set(-.052,-.061,.022,.16)
     if(kind==='crank' || kind==='steady')contact.set(-.049,-.062,kind==='crank'?.0215:.020,.057)
     gripPose(root,sign,kind,prop,part)
-    closeGrip(bones,rest,sign,kind,live,press,part.rotation.x)
+    closeGrip(bones,rest,sign,kind,live,press,part.rotation?.x)
   }
   return {root,pose,direct,attach,hold}
 }
@@ -178,7 +179,18 @@ export function makeHands(world,mount,repeater){
   const anchor=new T.Object3D()
   let mode=''
   function hide(){arms.left.hide();arms.right.hide();for(const hand of Object.values(pair))hand.root.visible=false}
-  function update(frame,t,dt,gun,round,leftHanded,setPose,stroke,lever,stowed,frameReference){
+  function fanPose(hand,gun,travel,dt,side){
+    const sign=side==='left'?-1:1
+    hand.root.visible=true
+    hand.root.scale.setScalar(1)
+    hand.root.position.set(sign*.147,.165-.128*travel,.021+.025*travel)
+      .applyQuaternion(gun.quaternion).add(gun.position)
+    hand.root.quaternion.copy(gun.quaternion)
+    hand.root.rotateY(sign*Math.PI/2)
+    hand.root.rotateX(-.06*travel)
+    hand.pose([.34,.1,.11,.14,.21],dt)
+  }
+  function update(frame,t,dt,gun,round,leftHanded,setPose,stroke,lever,stowed,frameReference,fan=-1,pistolBrace=false,thumbTravel=0){
     hide()
     if(!frame || frame.session.visibilityState!=='visible')return
     const viewer=frame.getViewerPose(frameReference)
@@ -216,6 +228,17 @@ export function makeHands(world,mount,repeater){
         handle.set(-.082,-.011,.166).applyQuaternion(mount.rig.quaternion).add(mount.rig.position).distanceTo(anchor.position)<.149
       hand.root.visible=true
       hand.root.scale.setScalar(1)
+      if(!dominant && pistolBrace && !round.open && !stowed){
+        hand.pose(c,dt)
+        hand.hold('brace',gun,round.mode===4?.044:.064,raw)
+        arms[side].follow(hand.root,head,right)
+        continue
+      }
+      if(!dominant && fan>=0 && !round.open){
+        fanPose(hand,gun,fan,dt,side)
+        arms[side].follow(hand.root,head,right)
+        continue
+      }
       if(crank || steady || (holding && round.mode===3) || (!dominant && braced)){
         hand.pose(c,dt)
         if(crank || steady)hand.hold(crank?'crank':'steady',mount.rig,mount.crank,raw)
@@ -237,12 +260,12 @@ export function makeHands(world,mount,repeater){
         hand.attach(anchor,.02,-.01,.075,-1.15)
       }
       arms[side].follow(hand.root,head,right)
-      const hammer=holding && [0,4].includes(round.mode)
-      hand.pose(c,dt,holding,hammer?Math.min(1,Math.max(0,input.gamepad?.axes?.[3]||0)/.72):0)
+      const hammer=holding && [0,4,5].includes(round.mode)
+      hand.pose(c,dt,holding,hammer?Math.min(1,Math.max(0,thumbTravel)/lockTravel):0)
     }
     mode=[...new Set(type)].join(' + ')
   }
-  function desktop(gun,round,stroke,dt,elapsed){
+  function desktop(gun,round,stroke,dt,elapsed,fan=-1){
     hide()
     const hand=pair.right,support=pair.left
     hand.root.visible=gun.visible && round.mode!==2
@@ -259,6 +282,10 @@ export function makeHands(world,mount,repeater){
       return
     }
     hand.attach(gun,.029,-.058,round.mode===4?.108:.126)
+    if(fan>=0 && !round.open){
+      fanPose(support,gun,fan,dt,'left')
+      arms.left.follow(support.root)
+    }
     const press=round.cocked?T.MathUtils.smoothstep(elapsed,0,85)*(1-T.MathUtils.smoothstep(elapsed,150,276)):0
     hand.pose([.22,stroke,.97,.96,.96],dt,true,press)
     arms.right.follow(hand.root)

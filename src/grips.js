@@ -39,7 +39,7 @@ export function closeGrip(bones,rest,side,kind,live,press=0,open=0){
   if(bones.length!==25)return
   const onLever=kind==='lever'
   for(let f=0;f<5;f++){
-    const directions=(kind==='forearm'?support:onLever?lever:cylinder)[f]
+    const directions=(kind==='forearm' || kind==='brace'?support:onLever?lever:cylinder)[f]
     const start=f===0?1:5*f+1
     parent.identity()
     for(let i=0;i<3;i++){
@@ -80,9 +80,10 @@ export function gripPose(root,side,kind,gun,part){
     pos.add(aim.set(0,-.038,.099)).applyQuaternion(part.quaternion).add(part.position)
     q.copy(part.quaternion).multiply(rotate.setFromAxisAngle(axis,.418)).multiply(handFrame)
     if(side<0)q.set(q.x,-q.y,-q.z,q.w)
-  }else if(kind==='forearm'){
+  }else if(kind==='forearm' || kind==='brace'){
     // Support hand below the walnut fore-end, palm facing upwards.
-    pos.set(side*.061,-.070,-.28)
+    if(kind==='brace')pos.set(side*.065,-.142,part)
+    else pos.set(side*.061,-.070,-.28)
     q.copy(supportFrame)
     if(side>0)q.set(q.x,-q.y,-q.z,q.w)
   }else if(kind==='crank'){

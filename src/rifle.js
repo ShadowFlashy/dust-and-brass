@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {receiverWalls,rifleAction} from './rifle-action.js'
 import {group,shape,rod,rounded,batch} from './art.js'
 import {loft,sculpt,boss,ring,sweep,strut,turn,screw} from './contours.js'
 import {blueSteel,tempered,nickel,gunmetal,deep,caseSteel,aged,bright,umber,oiled,engraving} from './prop-finishes.js'
@@ -61,9 +62,14 @@ const scroll=engraving('side-engraving',(c,cut)=>{
 })
 
 function receiver(body){
-  const receiver=sculpt(body,aged,[[-.141,.014],[-.132,.019],[-.019,.019],[-.008,.018,.015,.013,.028,.006],
-    [.057,-.007],[.055,-.059],[.009,-.044],[-.016,-.04,-.034,-.051,-.047,-.053],
-    [-.059,-.053,-.063,-.035,-.075,-.035],[-.135,-.035],[-.141,-.032]],.039,.0022)
+  // Three separate castings around a hollow centre. Nothing spans the
+  // loading slot or the top of the action.
+  receiverWalls(body,scroll)
+  sculpt(body,aged,[[-.141,.014],[-.132,.019],[-.121,.019],[-.121,-.035],[-.135,-.035],[-.141,-.032]],.039,.002)
+  sculpt(body,aged,[[-.13,-.031],[-.01,-.031],[-.01,-.041],[-.026,-.043,-.034,-.051,-.047,-.053],
+    [-.059,-.053,-.063,-.035,-.075,-.035],[-.13,-.035]],.038,.0017)
+  const receiver=sculpt(body,aged,[[-.014,.019],[-.008,.018,.015,.013,.028,.006],
+    [.057,-.007],[.055,-.059],[.009,-.044],[-.014,-.041]],.039,.0022)
   // Blend the shoulders down into the narrower, oval wrist behind the hammer.
   const {position,normal,uv}=receiver.geometry.attributes
   for(let i=0;i<position.count;i++){
@@ -90,26 +96,11 @@ function receiver(body){
     sweep(body,bright,[[.009*s,.0186,-.002],[.009*s,.0119,.016],[.009*s,.0004,.04],[.006*s,-.0129,.065]],.00145)
   }
   for(const s of [-1,1]){
-    const panel=[[-.125,.012],[-.014,.012],[-.005,.011,.002,.001],[.002,-.021],[-.007,-.029,-.021,-.03],[-.124,-.03]]
-    sculpt(body,umber,panel,.0015,.0006).position.x=s*.0206
-    sculpt(body,aged,panel,.0011,.00038).position.x=s*.0212
-    const inlay=shape(body,new T.PlaneGeometry(.099,.037),scroll,s*.02217,-.009,-.071)
-    inlay.rotation.y=s*Math.PI/2
-    for(const [z,y,r] of [[-.132,-.013,.00285],[-.01,-.01,.0043],[.025,-.012,.0036],[-.048,-.043,.0041]]){
-      const x=s*(z===-.01?.0222:.0213)
+    for(const [z,y,r] of [[-.132,-.013,.00285],[-.018,-.01,.0043],[.025,-.012,.0036],[-.048,-.043,.0041]]){
+      const x=s*(z===-.018?.0222:.0213)
       boss(body,x,y,z,r)
     }
   }
-  // Twin rails leave the sliding steel piece visible from above.
-  for(const s of [-1,1]){
-    rounded(body,bright,s*.016,.018,-.061,.009,.006,.136,.0024)
-    rod(body,umber,s*.012,.0193,-.066,.001,.12,'z',10)
-    screw(body,s*.016,.021,-.108,.0026,'y',s*.75)
-    screw(body,s*.016,.021,-.018,.0025,'y',s*.37)
-  }
-  rounded(body,deep,0,.019,-.06,.0239,.002,.122,.00065)
-  rounded(body,blueSteel,0,.02,-.111,.021,.005,.028)
-  for(let i=0;i<6;i++)rod(body,tempered,0,.0224,-.122+i*.003,.00054,.016,'x',8)
 }
 
 function barrel(body){
@@ -174,26 +165,14 @@ export function rifle(parent){
   pad.rotation.x=-.59
   rounded(pad,tempered,0,0,0,.014,.0048,.018,.0018)
   for(let i=-4;i<=4;i++)rod(pad,nickel,0,.0024,i*.0017,.00046,.012,'x',8)
-  const slide=group(gun,0,.017,-.052)
-  rounded(slide,blueSteel,0,0,0,.021,.014,.088,.004)
-  rounded(slide,tempered,0,.0063,0,.013,.002,.076,.0009)
-  for(const s of [-1,1])rod(slide,nickel,s*.007,.0059,0,.00057,.075,'z',10)
-  screw(slide,0,.0074,.022,.0026,'y',-.44)
-  const port=group(gun,.0222,-.01,-.077)
-  const portShape=[[-.023,.007],[.019,.007],[.03,.007,.03,-.007,.019,-.007],[-.023,-.007],[-.028,-.007,-.028,.007,-.023,.007]]
-  sculpt(port,deep,portShape,.0015,.0006)
-  const gate=group(port,.0017,0,-.023)
-  sculpt(gate,tempered,portShape,.0014,.00045).position.z=.023
-  gate.children[0].scale.set(1,.79,.94)
-  rod(gate,blueSteel,.0008,0,.024,.0019,.034,'z',16)
-  for(const part of [body,lever,hammer,slide,trigger,gate])batch(part,false)
+  const action=rifleAction(gun)
+  for(const part of [body,lever,hammer,trigger])batch(part,false)
   gun.traverse(m=>{m.castShadow=false})
-  function pose(travel,ready,press,open=0){
-    gate.rotation.y=-open*.34
+  function pose(travel,ready,press,state={}){
+    action.pose(travel,state)
     lever.rotation.x=travel*1.14
-    hammer.rotation.x=Math.max(ready,T.MathUtils.smoothstep(travel,.02,.64))*.96
+    hammer.rotation.x=Math.max(ready,state.returning?1:T.MathUtils.smoothstep(travel,.02,.64))*.96
     trigger.rotation.x=-press*.56
-    slide.position.z=-.052+.051*travel
   }
-  return {gun,pose,port,lever}
+  return {gun,pose,port:action.port,lever}
 }

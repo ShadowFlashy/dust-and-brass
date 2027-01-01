@@ -110,4 +110,7 @@ a{color:var(--gold)}
 body:has(#toast:not(:empty)) #play{visibility:hidden}
 @media(max-width:780px){#toast:not(:empty){top:138px;font-size:14px}}
 @media(max-height:600px){#toast:not(:empty){top:62px;font-size:13px}}
+/* Keep all six play options reachable on a phone. */
+@media(max-width:520px){#modes{display:grid;grid-template-columns:repeat(3,1fr)}#modes button{justify-content:center;height:28px;font-size:13px;padding:0 6px}.tools{bottom:71px}.prompt{bottom:113px}#reload{bottom:80px}}
+@media(min-width:1141px) and (max-width:1340px){#modes button{padding:0 7px;font-size:15px}}
 

@@ -1,12 +1,14 @@
 // All game rules are independent of Three.js, the headset and the clock.
 export const order = [2, 0, 3, 1, 4, 2]
-export const names = ['Revolver', 'Quick shot', 'Gatling', 'Lever rifle','Gate revolver']
+export const names = ['Revolver', 'Quick shot', 'Gatling', 'Lever rifle','Gate revolver','Double action']
+export const lockTravel = .72
 export const step = Math.PI / 5  // ten shots per revolution
 
 export class Round {
   constructor(mode=0,free=false) {
     this.free=free
     this.open=false
+    this.spent=false
     this.ammo=12
     this.magazine=true
     this.releasing=false
@@ -40,7 +42,7 @@ export class Round {
   get empty() {return this.manual && this.shots.length===6}
   openCylinder(){
     if(!this.manual || this.open || !this.shots.length) return false
-    this.cocked=false
+    if(this.mode!==3)this.cocked=false
     this.hammer=0
     this.open=true
     return true
@@ -52,6 +54,13 @@ export class Round {
     this.open=this.shots.length>0
     return true
   }
+  // A top-up changes the reserve. The spent shell stays in the rifle
+  // until the lever has pulled it free, even across a reload.
+  extract(travel){
+    if(this.mode!==3 || this.open || !this.spent || travel<.81)return false
+    this.spent=false
+    return true
+  }
   get target() { return order[this.shots.length] }
   // Match the study measure even if the player pauses after cocking.
   shotSpan(now) {
@@ -61,12 +70,12 @@ export class Round {
   elapsed(now) { return this.start === null ? 0 : (this.finish ?? now) - this.start }
 
   // Pulling part way moves the model. A full pull locks it back.
-  // A held stick must return near centre before it can cock again.
+  // Lift the Index thumb or return a non-Index stick to centre to rearm.
   thumb(amount,now) {
-    if(this.done || this.empty || this.open || (this.mode!==0 && this.mode!==4)) return false
+    if(this.done || this.empty || this.open || (this.mode!==0 && this.mode!==4 && this.mode!==5)) return false
     if(amount < .2) this.latched = false
     if(this.cocked || this.latched) return false
-    this.hammer = Math.min(1,Math.max(0,amount)/.72)
+    this.hammer = Math.min(1,Math.max(0,amount)/lockTravel)
     if(this.hammer < 1) return false
     this.start ??= now
     this.cocked = this.latched = true
@@ -77,12 +86,13 @@ export class Round {
   pull(radius,now) {
     if(this.done || this.empty || this.open || this.needsStick) return
     this.start ??= now
-    if((this.mode===0 || this.mode===3 || this.mode===4) && !this.cocked) {
+    if((this.mode===0 || this.mode===3 || this.mode===4 || this.mode===5) && !this.cocked) {
       this.errors++
       return 'dry'
     }
     this.cocked = false
     this.hammer = 0
+    if(this.mode===3)this.spent=true
     if(this.free && this.mode===2)this.ammo--
     const points = radius <= .23 ? 15 : radius <= 1 ? 10 : 0
     if(points) this.hits++

@@ -1,7 +1,8 @@
+import {rifleRound} from './rifle-action.js'
 import {makeBottles} from './bottles.js'
 import {canPaint,metal,timber} from './surfaces.js'
 import * as T from 'three'
-import {batch,group,rod,shape,brass,ink} from './art.js'
+import {batch,card,group,rod,shape,brass,ink} from './art.js'
 import {radiusOnPlate} from './rules.js'
 
 // Four cans share the same simple flight: a sideways kick and constant gravity.
@@ -39,22 +40,49 @@ export function makeSandbox(world,plates,gun,cylinder){
   const halo=shape(loader,new T.TorusGeometry(.048,.002,6,32),outline,0,0,.036)
   const socket=shape(cylinder,new T.TorusGeometry(.044,.002,6,32),outline,0,0,.044)
   socket.castShadow=halo.castShadow=false
-  const cartridge=group(world)
-  rod(cartridge,brass,0,0,0,.009,.042,'z',24)
-  rod(cartridge,ink,0,0,-.024,.008,.012,'z',18,.003)
-  batch(cartridge,false)
-  const tip=shape(cartridge,new T.TorusGeometry(.025,.002,6,24),outline,0,0,.022)
+  const cartridge=rifleRound(world,true)
+  const tip=shape(cartridge,new T.TorusGeometry(.025,.002,6,24),outline,0,0,0)
   const portRing=shape(world,new T.TorusGeometry(.027,.002,6,28),outline,0,0,0)
   tip.castShadow=portRing.castShadow=false
-  let carrying=false,gateMode=false,waitRelease=false
+  // Face the pickup label towards the player. Hide it on grab to leave a
+  // clear view of the socket. Only the supply ring pulses.
+  const marker=card(world,0,0,0,.146,.034,(c,w,h)=>{
+    c.fillStyle='#192e2a'
+    c.beginPath()
+    c.roundRect(2,2,w-4,h-4,38)
+    c.fill()
+    c.lineWidth=7
+    c.strokeStyle='#80efda'
+    c.stroke()
+    c.textAlign='center'
+    c.fillStyle='#fff5d9'
+    c.font='bold 119px Arial'
+    c.fillText('GRIP AMMO',w/2,147)
+    c.fillStyle='#80efda'
+    c.beginPath()
+    c.moveTo(w/2-39,171)
+    c.lineTo(w/2+39,171)
+    c.lineTo(w/2,207)
+    c.fill()
+  })
+  marker.visible=false
+  let carrying=false,gateMode=false,waitRelease=false,rifleGate=false
   function aimSocket(port){
     portRing.position.copy(world.worldToLocal(port.getWorldPosition(new T.Vector3())))
-    portRing.position.z+=.012
+    portRing.quaternion.identity()
+    portRing.scale.setScalar(1)
+    if(rifleGate){
+      // Put the assist outline directly on the moving side wall.
+      portRing.quaternion.copy(port.parent.quaternion)
+      portRing.rotateY(Math.PI/2)
+      portRing.translateZ(.002)
+      portRing.scale.set(1.31,.57,1)
+    }else portRing.position.z+=.012
   }
   function reset(free,glass){
     bottles.reset(glass)
     rack.visible=free
-    waitRelease=carrying=loader.visible=socket.visible=cartridge.visible=portRing.visible=false
+    marker.visible=waitRelease=carrying=loader.visible=socket.visible=cartridge.visible=portRing.visible=false
     cylinder.position.x=0
     for(const item of cans){
       item.face.scale.setScalar(1)
@@ -73,7 +101,7 @@ export function makeSandbox(world,plates,gun,cylinder){
     }
     return {radius:Infinity}
   }
-  function animate(t,open,leftHanded,vr,gate){
+  function animate(t,open,leftHanded,vr,gate,rifle=false,busy=false){
     bottles.animate(t)
     for(const item of cans){
       if(item.hit===null)continue
@@ -91,34 +119,53 @@ export function makeSandbox(world,plates,gun,cylinder){
         if(s>=2.2)item.hit=null
       }
     }
-    const sign=leftHanded?1:-1
+    // The tripod occupies the outer right corner. Keep right pickups inside it.
     gateMode=!!gate
+    rifleGate=rifle
     socket.visible=open && !gateMode
     loader.visible=open && vr && !gateMode
-    portRing.visible=open && gateMode
+    portRing.visible=open && gateMode && !busy && (vr || !rifle)
     cartridge.visible=portRing.visible && vr
-    if(portRing.visible)aimSocket(gate)
-    if(!carrying)cartridge.position.set(sign*.28,1.235,-.33)
+    if(open && gateMode)aimSocket(gate)
+    if(!carrying)cartridge.quaternion.identity()
+    if(!carrying)cartridge.position.set(leftHanded?.175:-.28,1.235,-.33)
     if(!open)carrying=false
-    if(!carrying)loader.position.set(sign*.32,1.26,-.38)
+    if(!carrying)loader.position.set(leftHanded?.175:-.32,1.26,leftHanded?-.32:-.38)
+    marker.visible=open && vr && !carrying && !busy && !waitRelease
+    const ring=gateMode?tip:halo
+    ring.scale.setScalar(marker.visible?1.12+.14*Math.sin(t*.006):1)
+    if(marker.visible){
+      marker.position.copy(gateMode?cartridge.position:loader.position)
+      marker.position.y+=gateMode?.072:.091
+      marker.lookAt(world.localToWorld(new T.Vector3(0,1.6,0)))
+    }
   }
-  function reloadHand(grip,held,finish){
+  function reloadHand(grip,held,finish,gate,busy=false,leftHanded=false){
+    if(gate){gateMode=true;rifleGate=true;aimSocket(gate)}
     const item=gateMode?cartridge:loader
     if(!grip.visible || !held)carrying=waitRelease=false
+    if(busy)return 'Seating cartridge'
     if(waitRelease)return 'Release the grip for the next round'
     const near=grip.position.distanceTo(item.position)<.135
     if(held && near && grip.visible) carrying=true
     grip.material.color.setHex(near?0x68f9ec:0xffe6a1)
-    if(!carrying)return gateMode?'Grip one cartridge with your free hand':'Grip the glowing loader below with your free hand'
+    if(!carrying)return 'Look down '+(leftHanded?'right':'left')+' • Grip '+(gateMode?'one cartridge':'the loader')
     item.position.copy(grip.position)
     const socketPos=gateMode?portRing.position:world.worldToLocal(socket.getWorldPosition(new T.Vector3()))
-    if(item.position.distanceTo(socketPos)<(gateMode?.088:.115)) {
+    const distance=item.position.distanceTo(socketPos)
+    if(rifleGate && distance<.22){
+      cartridge.quaternion.copy(gate.parent.quaternion)
+      cartridge.rotateY(.57)
+    }
+    if(distance<(rifleGate?.065:gateMode?.088:.115)) {
       carrying=false
       waitRelease=gateMode
       finish()
       return 'Loaded'
     }
+    if(rifleGate)return 'Bring it to the ring on the right side'
     return gateMode?'Bring the cartridge to the side gate':'Bring the loader to the open cylinder'
   }
-  return {reset,find,animate,reloadHand,smash:bottles.smash}
+  function drop(){carrying=false;waitRelease=true}
+  return {reset,find,animate,reloadHand,drop,smash:bottles.smash}
 }

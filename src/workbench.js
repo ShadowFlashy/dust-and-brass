@@ -170,21 +170,21 @@ export function workbench(world,models,mount){
     return {stand,display,mode,shade:shadow(stand,mode)}
   })
   batch(frame,false)
-  let wasHeld=true
-  function select(point,held,current){
-    const fresh=held && !wasHeld
-    wasHeld=held
+  const wasHeld={left:true,right:true}
+  function select(point,held,current,side){
+    const fresh=held && !wasHeld[side]
+    wasHeld[side]=held
     if(!fresh)return -1
     const handle=new T.Vector3(-.082,-.011,.166).applyQuaternion(mount.rig.quaternion).add(mount.rig.position)
     if(current!==2 && point.distanceTo(handle)<.092)return 2
     for(const item of items){
-      if(point.distanceTo(item.stand.position)<.141)return current===item.mode || (current===1 && item.mode===0)?-2:item.mode
+      if(point.distanceTo(item.stand.position)<.141)return current===item.mode || ((current===1 || current===5) && item.mode===0)?-2:item.mode
     }
     return -1
   }
   function show(vr,current){
     desk.visible=vr
-    for(const {mode,display,shade} of items)shade.visible=display.visible=mode!==current && !(current===1 && mode===0)
+    for(const {mode,display,shade} of items)shade.visible=display.visible=mode!==current && !((current===1 || current===5) && mode===0)
   }
   function pointed(raycaster){
     for(const {mode,stand} of items)if(raycaster.intersectObject(stand,true).length)return mode

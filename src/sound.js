@@ -45,7 +45,7 @@ export const insert=()=>play('insert',.65,1.13)
 export const lever=()=>play('lever',.66,.86)
 export const crank=()=>play('crank',.26,1.15,.42)
 export function shot(points,mode=0,can=false,x=0,bottle=false){
-  play(mode<=1?'pistol':'report',mode===2?.46:.67,(mode===3?.79:.96)+Math.random()*.085,mode===2?.22:0)
+  play(mode<=1 || mode===5?'pistol':'report',mode===2?.46:.67,(mode===3?.79:.96)+Math.random()*.085,mode===2?.22:0)
   if(!points)return
   if(bottle){
     // Let the crack cut through the report, followed by loose pieces landing.

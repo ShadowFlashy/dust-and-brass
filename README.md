@@ -17,22 +17,27 @@ Aim at a hanging sign and pull the trigger or click it. In VR you can also touch
 
 Use a WebXR browser on the PC connected to your headset. For Valve Index, start SteamVR with both controllers, verify that SteamVR is the active OpenXR runtime, face forward and press **Enter VR**. Exit and re-enter to recenter. Browser and runtime support varies. The **?** menu offers left-handed play and a vibration toggle before entering VR.
 
-In Sandbox, squeeze near a grip on the bench to pick up a prop. Squeeze over its spot to return it. Pull the aiming stick down to draw the starting revolver directly. Flick the support stick sideways to switch modes, or press its trigger after a round to replay. Switching resets the round. The Gatling always uses the left hand to aim and right hand to crank.
+In Sandbox, squeeze at a bench grip with either controller. That hand now aims and fires. Grip the same spot to return the prop. For a handoff, hold both grips side by side, then release the original one. To steady a pistol, keep the second grip squeezed beside the first. Flick the support stick sideways to switch modes, or press its trigger after a round to replay. Switching resets the round. The Gatling always uses the left hand to aim and right hand to crank.
 
 | Mode | VR controls | Desktop controls |
 | --- | --- | --- |
-| 1 · Top-break revolver | Pull the aiming stick down to lock the hammer. Release, aim the cyan dot and press the trigger. | Space or right-click to cock, then click to fire. |
+| 1 · Top-break revolver | On Index, touch the upper half of the thumb pad, slide down to the click, lift and press the trigger. Controllers without a pad use the stick. | Space or right-click to cock, then click to fire. |
 | 2 · Quick shot | Aim and press the trigger. | Click. |
 | 3 · Gatling | Aim left. Grip the wood handle with the right hand and circle the axle. Each 36° of net rotation fires once. | Click to set aim, then drag around the crank dial. |
-| 4 · Lever rifle | Grip the front marker with your support hand. Keep it steady. Push the trigger hand towards it about 10 cm, return and press the trigger. | Press and release Space before each click. |
+| 4 · Lever rifle | Grip the front marker with your support hand. Keep it steady. Push the trigger hand towards it about 10 cm, return and press the trigger. | Tap Space and let the lever close before clicking. |
 | 5 · Gate revolver | Cock and fire as in mode 1. Its frame stays closed while you load through the side gate. | Space, then click. |
+| 6 · Double action | Squeeze through the longer pull, release fully to reset. Slide the thumb down first for an immediate trigger shot. | Hold left click, then let go. |
+
+**Fanning** works with Revolver and Gate revolver in Sandbox and Tin Rush. Hold the firing trigger. Raise your free hand to the blue ring beside the hammer and sweep down to amber. Keep the two controllers apart. Raise and repeat for each shot. On desktop hold the left mouse button and tap F for each stroke. Double action and fanning are disabled in Study and Duel.
+
+**Valve Index** uses the narrow touch pad on the firing controller. The game measures motion from first contact, so tapping the bottom does nothing. A full slide locks the hammer once until you lift. The joystick changes modes on the support side. If the browser does not identify an Index, use [the Index input setting](https://shadowflashy.github.io/dust-and-brass/?index) to select the pad mapping explicitly. Verify that SteamVR exposes pad touch and vertical position.
 
 ## One reload control
 
 After firing in Sandbox or Tin Rush, point away from the event signs and press the **support trigger** (left by default) on any weapon. Empty weapons begin reloading automatically. On desktop press **E** to start, then **E** to insert.
 
-- Top break and Quick shot use the same six-round loader. Bring it to the highlighted cylinder.
-- The side gate and the rifle take a cartridge at a time. Release the grip and pick up the next round until the gate closes.
+- Look down above the bench on the free-hand side. Squeeze at **GRIP AMMO** and carry the highlighted item to the ring on the prop. Top break, Double action and Quick shot use the same six-round loader. Bring it to the highlighted cylinder.
+- The side gate and the rifle take a cartridge at a time. Release the grip and pick up the next round until the gate closes. The rifle loads on the right, and ejects the fired case through the top on the next stroke. See **Inspect → Gate view** and **Action view**. The [Model 1866 reference](https://www.winchesterguns.com/content/dam/winchester-repeating-arms/support/print-catalogs/2019/2019%20Winchester%20Catalog.pdf#page=29) informed the appearance. The timing, capacities and mechanisms are simplified for play.
 - For the Gatling, unlock the partially used stick with the same trigger. Lift it with the right grip, release, take the spare and place it in the feed. On desktop the first E removes the stick and the next E inserts one.
 - Study keeps its six-shot comparison. Duel uses five single attempts without a reload.
 
@@ -50,11 +55,11 @@ Check the VR board while opening and closing one finger at a time.
 
 On the rifle and crank, the glove follows the moving handle and the fingers bend into a fitted grip. The sleeve follows an estimated elbow and shoulder. The Index helper can relax fingers around the handles. The three fingers inside the lever stay constrained. Direct joint poses follow the supplied hand data and may intersect virtual objects.
 
-Use the controllers for the game actions. A stick pull cocks the hammer in every tracking mode. If the board stays on Estimated, check the exact local address including `?index`, the controller connection and the launcher window. A SteamVR curl is a bend amount, so the glove approximates knuckle angles. A desktop preview under **Inspect → Glove** has five independent sliders.
+Use the controllers for the game actions. The pad controls the hammer on Index, independently of finger tracking. If the board stays on Estimated, check the exact local address including `?index`, the controller connection and the launcher window. A SteamVR curl is a bend amount, so the glove approximates knuckle angles. A desktop preview under **Inspect → Glove** has five independent sliders.
 
 The optional helper starts with the local VR session. It sends curls over a loopback-only connection, ignores estimated-only skeletons and stops when the last connection closes. Stale readings expire after 250 ms. Curls are never written to the Study log or sent to GitHub.
 
-**B** looks down at the bench in Sandbox. Click a prop to equip it. **I** opens the model viewer. Choose **Hammer view** for a revolver, **Lever view** for the rifle or **Crank view** for the Gatling. **Show tripod** steps back far enough to see the complete stand. Drag to rotate, scroll to zoom, or pause and scrub the animation. **1–5** change modes, **R** restarts and **H** opens help.
+**B** looks down at the bench in Sandbox. Click a prop to equip it. **I** opens the model viewer. Choose **Hammer view** for a revolver, **Lever view** for the rifle or **Crank view** for the Gatling. **Show tripod** steps back far enough to see the complete stand. Drag to rotate, scroll to zoom, or pause and scrub the animation. **1–5** change modes, **6** selects Double action in Sandbox or Tin Rush, **R** restarts and **H** opens help.
 
 ## Session log
 

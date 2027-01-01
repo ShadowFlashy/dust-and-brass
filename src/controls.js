@@ -1,11 +1,33 @@
+import {lockTravel} from './rules.js'
+
 // Translate the WebXR standard gamepad layout into small, testable inputs.
-export function readPad(pad) {
+// The Index has a narrow touch strip as well as a stick. Track a stroke
+// from first contact, so tapping the lower edge cannot instantly cock it.
+export class ThumbPad {
+  constructor(){this.reset()}
+  reset(){this.origin=null;this.locked=false;this.blocked=false}
+  interrupt(){this.reset();this.blocked=true}
+  sample(touched,y){
+    if(!touched){this.reset();return 0}
+    if(this.blocked)return 0
+    if(this.origin===null)this.origin=y
+    if(this.locked)return 1
+    const amount=Math.max(0,Math.min(1,y-this.origin))
+    if(amount>=lockTravel)this.locked=true
+    return amount
+  }
+}
+export function readPad(pad,profiles=[],stroke) {
   const b=pad?.buttons ?? [], axes=pad?.axes ?? []
+  const touched=!!(b[2]?.touched || b[2]?.pressed)
+  const strip=profiles.some(p=>/valve-index|knuckles|touchpad/.test(p)) || (touched && !!stroke)
+  const travel=stroke?.sample(strip && touched,axes[1]??0)??0
   return {
     trigger: !!b[0]?.pressed,
     squeeze: !!b[1]?.pressed || (b[1]?.value ?? 0) > .6,
-    pull: Math.max(0,axes[3] ?? 0,axes[1] ?? 0,b[4]?.pressed ? 1 : 0),
-    switchAxis: axes[2] ?? axes[0] ?? 0
+    strip, touched, missing:strip && (!b[2] || axes.length<2),
+    pull:strip?travel:Math.max(0,axes[3] ?? 0,axes[1] ?? 0,b[4]?.pressed ? 1 : 0),
+    switchAxis: axes[2] ?? (strip?0:axes[0] ?? 0)
   }
 }
 
@@ -66,5 +88,18 @@ export class LeverCycle{
     this.travel=Math.min(1,Math.max(0,Math.min(push,this.span-span)/.10))
     if(this.travel>=.96 && !this.forward){this.forward=true;return 'out'}
     if(this.forward && this.travel<.25 && push<.025 && this.span-span<.04){this.forward=false;this.travel=0;return 'ready'}
+  }
+}
+
+// Grabbing the stock or bracing a pistol does not change hands by itself.
+// A handoff needs both grips held side by side, then the old grip released.
+export class HandOff{
+  constructor(){this.reset()}
+  reset(){this.both=false}
+  sample(gap,main,other,enabled){
+    if(!enabled || !other || gap<.075 || gap>.19){this.reset();return false}
+    const transfer=this.both && !main
+    this.both=main
+    return transfer
   }
 }

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Round,radiusOnPlate,step} from '../src/rules.js'
-import {readPad,crankAngle,dialAngle,ThumbMotion} from '../src/controls.js'
+import {readPad,ThumbPad,crankAngle,dialAngle,ThumbMotion} from '../src/controls.js'
 
 test('partial thumb travel moves the hammer but cannot fire',()=>{
   const r=new Round()
@@ -111,7 +111,8 @@ test('grab requires proximity, grip and distance from axle',()=>{
   assert.equal(crankAngle({...p,x:.3},true,0,true),null)
 })
 import {Challenge} from '../src/challenges.js'
-import {LeverCycle} from '../src/controls.js'
+import {LeverCycle,HandOff} from '../src/controls.js'
+import {FanSweep,DoublePull,revolverPlay} from '../src/revolver-input.js'
 test('a gate revolver reloads one cartridge per visit',()=>{
  const g=new Round(4,true)
  for(let i=0;i<6;i++){g.thumb(1,1);g.thumb(0,2);g.pull(0,3)}
@@ -154,8 +155,8 @@ test('Tin Rush streak resets and late shots do not count',()=>{
  assert.ok(t.finished)
  assert.equal(t.hits,3)
 })
-test('all five modes share an early reload action and cannot fire during it',()=>{
-  for(const mode of [0,1,2,3,4]){
+test('all six modes share an early reload action and cannot fire during it',()=>{
+  for(const mode of [0,1,2,3,4,5]){
     const r=new Round(mode,true)
     assert.equal(r.beginReload(),false)
     r.cocked=true
@@ -239,4 +240,137 @@ test('the comparison excludes any wait before the first shot and stops at six',(
   }
   assert.equal(r.elapsed(10300),9000)
   assert.equal(r.shotSpan(10300),4000)
+})
+
+test('only a fired rifle case can eject, once, on a sufficiently open stroke',()=>{
+  const rifle=new Round(3,true)
+  assert.equal(rifle.extract(1),false)
+  rifle.cocked=true
+  rifle.pull(0,100)
+  assert.equal(rifle.extract(.48),false)
+  assert.equal(rifle.extract(.81),true)
+  assert.equal(rifle.extract(1),false)
+  assert.equal(rifle.shots.length,1)
+})
+test('topping up a rifle preserves the chamber and cannot trigger an ejection',()=>{
+  const rifle=new Round(3,true)
+  rifle.cocked=true
+  rifle.pull(0,100)
+  rifle.beginReload()
+  assert.equal(rifle.extract(1),false)
+  rifle.load()
+  assert.equal(rifle.extract(1),true)
+  rifle.cocked=true
+  rifle.pull(1,110)
+  rifle.extract(.99)
+  rifle.cocked=true
+  rifle.beginReload()
+  rifle.load()
+  assert.equal(rifle.cocked,true)
+  assert.equal(rifle.extract(1),false)
+})
+test('extra trigger modes stay out of Study and Duel',()=>{
+  assert.deepEqual([0,1,2,3].map(revolverPlay),[true,false,true,false])
+  const study=new Round(0,false)
+  assert.equal(study.pull(0,1),'dry')
+  assert.equal(study.shots.length,0)
+})
+test('a long squeeze fires once, releases to rearm and cancels a short pull',()=>{
+  const d=new DoublePull()
+  assert.equal(d.sample(.52,0),false)
+  assert.equal(d.sample(.52,500),false)
+  assert.ok(d.travel>.5 && d.travel<.6)
+  d.sample(0,600)
+  assert.equal(d.travel,0)
+  assert.equal(d.sample(1,700),false)
+  assert.equal(d.sample(1,884),false)
+  assert.equal(d.sample(1,885),true)
+  assert.equal(d.sample(1,1500),false)
+  assert.equal(d.sample(.3,1600),false)
+  assert.equal(d.sample(1,1900),false)
+  d.sample(0,2000)
+  d.sample(1,2001)
+  assert.equal(d.sample(1,2190),true)
+})
+test('a fan shot needs a full downstroke and a new lift on either side',()=>{
+  for(const left of [false,true]){
+    const f=new FanSweep()
+    const sample=y=>f.sample({x:left?.145:-.145,y,z:.02},1.3+y,left)
+    assert.equal(sample(.02),false)
+    assert.equal(sample(.16),false)
+    assert.equal(sample(.08),false)
+    assert.ok(f.travel>0 && f.travel<1)
+    assert.equal(sample(.04),true)
+    assert.equal(sample(.01),false)
+    assert.equal(sample(.10),false)
+    assert.equal(sample(.03),false)
+    sample(.16)
+    assert.equal(sample(.03),true)
+  }
+})
+test('lost tracking, a motionless free hand or a sweep on the wrong side cannot fan',()=>{
+  const f=new FanSweep()
+  const p=y=>({x:-.15,y,z:.025})
+  f.sample(p(.19),1.44)
+  assert.equal(f.sample(p(.03),1.44),false)
+  f.sample(null,0)
+  assert.equal(f.sample(p(.01),1.25),false)
+  f.sample(p(.18),1.44,true)
+  assert.equal(f.sample(p(.01),1.25,true),false)
+})
+test('a handoff requires both grips close, then release of the original grip',()=>{
+  const h=new HandOff()
+  assert.equal(h.sample(.14,false,true,true),false)
+  h.sample(.4,true,true,true)
+  assert.equal(h.sample(.13,false,true,true),false)
+  h.sample(.12,true,true,true)
+  assert.equal(h.sample(.12,false,true,false),false)
+  assert.equal(h.sample(.13,true,true,true),false)
+  assert.equal(h.sample(.13,false,true,true),true)
+  assert.equal(h.sample(.13,false,true,true),false)
+})
+
+test('Index uses touchpad travel from contact and ignores the stick and face buttons',()=>{
+  const stroke=new ThumbPad(),profile=['valve-index']
+  const sample=(touched,y)=>readPad({buttons:[{},{},{touched},{},{pressed:true}],axes:[-.8,y,.8,.99]},profile,stroke)
+  assert.equal(sample(false,0).pull,0)
+  assert.equal(sample(true,.95).pull,0)
+  assert.equal(sample(true,.95).switchAxis,.8)
+  sample(false,0)
+  assert.equal(sample(true,-.45).pull,0)
+  assert.equal(sample(true,.05).pull,.5)
+  assert.ok(sample(true,.4).pull>=.72)
+  assert.equal(sample(true,-.45).pull,1)
+  assert.equal(sample(false,0).pull,0)
+})
+
+test('Index partial stroke cancels and one uninterrupted touch can arm only one shot',()=>{
+  const strip=new ThumbPad(),r=new Round(0)
+  const slide=y=>r.thumb(strip.sample(y!==null,y),0)
+  slide(-.18)
+  slide(.18)
+  assert.equal(r.hammer,.5)
+  slide(null)
+  assert.equal(r.hammer,0)
+  slide(-.4)
+  assert.ok(slide(.45))
+  assert.equal(r.pull(.4,1),10)
+  slide(-.4)
+  assert.equal(slide(.45),false)
+  slide(null)
+  slide(-.4)
+  assert.ok(slide(.45))
+})
+
+test('a contact during a reload cannot lock on return and a missing Index mapping is reported',()=>{
+  const strip=new ThumbPad()
+  strip.sample(true,-.5)
+  strip.interrupt()
+  assert.equal(strip.sample(true,.6),0)
+  strip.sample(false,0)
+  strip.sample(true,-.4)
+  assert.ok(strip.sample(true,.5)>=.72)
+  const bad=readPad({buttons:[{pressed:true},{}],axes:[]},['valve-index'],strip)
+  assert.equal(bad.missing,true)
+  assert.equal(bad.pull,0)
 })

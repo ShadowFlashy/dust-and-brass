@@ -15,7 +15,7 @@ export function inspection(renderer,range){
   orbit.enableDamping=true
   orbit.minDistance=.12
   orbit.maxDistance=5
-  let hand,testing=false,detail=false
+  let hand,testing=false,detail=false,gateView=false,double=false
   let scene,pistol,gated,sideGate=false,mount,longGun,isRifle=false,showBig=false,active=false,playing=true,cycle=0,last=0,full=false
   function build(){
     scene=new T.Scene()
@@ -54,9 +54,13 @@ export function inspection(renderer,range){
     }else if(showBig){
       orbit.target.set(0,1.285,-.197)
       camera.position.set(1.192*scale,1.56,.314*scale)
+    }else if(isRifle && detail){
+      orbit.target.set(0,gateView?-.028:-.009,-.071)
+      if(gateView)camera.position.set(.204*scale,.029,.007*scale)
+      else camera.position.set(.106*scale,.172*scale,.003*scale)
     }else if(isRifle && full){
-      orbit.target.set(0,-.084,-.03)
-      camera.position.set(.525*scale,.024,.094*scale)
+      orbit.target.set(0,-.096,-.03)
+      camera.position.set(.59*scale,.024,.094*scale)
     }else if(isRifle){
       orbit.target.set(0,-.112,-.17)
       camera.position.set(1.14*scale,.153,.045*scale)
@@ -75,6 +79,7 @@ export function inspection(renderer,range){
     $('digits').hidden=!testing
     $('glove').textContent=testing?'Weapon':'Glove'
     $('phase').hidden=$('playMotion').hidden=$('switchProp').hidden=testing
+    double=mode===5
     sideGate=mode===4
     isRifle=mode===3
     const big=mode===2
@@ -85,11 +90,12 @@ export function inspection(renderer,range){
     pistol.gun.visible=!big && !isRifle && !sideGate
     gated.gun.visible=sideGate
     mount.rig.visible=mount.fork.visible=mount.feet.visible=big
-    $('model').textContent=big?'Gatling':isRifle?'Lever rifle':sideGate?'Gate revolver':'Top break'
+    $('model').textContent=double?'Double action':big?'Gatling':isRifle?'Lever rifle':sideGate?'Gate revolver':'Top break'
     $('switchProp').textContent=big?'View rifle':isRifle?'View side gate':sideGate?'View top break':'View Gatling'
     detail=false
-    $('detail').hidden=!big || testing
-    $('detail').textContent='Crank view'
+    gateView=false
+    $('detail').hidden=!(big || isRifle) || testing
+    $('detail').textContent=isRifle?'Action view':'Crank view'
     $('wide').hidden=false
     if(testing){
       longGun.gun.visible=pistol.gun.visible=gated.gun.visible=false
@@ -113,9 +119,19 @@ export function inspection(renderer,range){
     }
   }
   const sliders=Array.from(document.querySelectorAll('#digits input'))
-  $('glove').onclick=()=>setModel(showBig?2:isRifle?3:sideGate?4:0,!testing)
+  $('glove').onclick=()=>setModel(double?5:showBig?2:isRifle?3:sideGate?4:0,!testing)
   $('switchProp').onclick=()=>setModel(showBig?3:isRifle?4:sideGate?0:2)
   $('detail').onclick=()=>{
+    if(isRifle){
+      gateView=detail && !gateView
+      detail=true
+      full=false
+      cycle=gateView?.14:.475
+      $('detail').textContent=gateView?'Action view':'Gate view'
+      $('wide').textContent='Lever view'
+      frame()
+      return
+    }
     detail=!detail
     full=false
     $('detail').textContent=detail?'Full view':'Crank view'
@@ -124,7 +140,7 @@ export function inspection(renderer,range){
   }
   $('wide').onclick=()=>{
     detail=false
-    $('detail').textContent='Crank view'
+    $('detail').textContent=isRifle?'Action view':'Crank view'
     full=!full
     $('wide').textContent=showBig?(full?'Close up':'Show tripod'):(full?'Full view':isRifle?'Lever view':'Hammer view')
     frame()
@@ -140,7 +156,7 @@ export function inspection(renderer,range){
   }
   $('leave').onclick=()=>toggle()
   function draw(now){
-    if(playing)cycle=(cycle+(now-last)/(showBig?5000:6000))%1
+    if(playing)cycle=(cycle+(now-last)/(showBig?5000:isRifle?8400:6000))%1
     last=now
     $('phase').value=cycle
     if(testing){
@@ -156,9 +172,23 @@ export function inspection(renderer,range){
       mount.magazine.root.position.y=.103+.087*lift
       $('motion').textContent=cycle<.76?'Crank  /  rotating barrels and feed':cycle<.88?'Lift the stick':'Seat the fresh stick'
     }else if(isRifle){
-      const swing=Math.sin(Math.PI*cycle)**2
-      longGun.pose(swing,cycle>.5 && cycle<.9?1:0,cycle>.9?1:0)
-      $('motion').textContent='Lever stroke  /  returning to aim'
+      const ease=(a,b)=>T.MathUtils.smoothstep(cycle,a,b)
+      const travel=ease(.30,.57)-ease(.65,.88)
+      const load=cycle>=.025 && cycle<.265?(cycle-.025)/.24:-1
+      const flight=cycle>=.495 && cycle<.91?(cycle-.495)*1.8:-1
+      longGun.pose(travel,ease(.30,.52)-ease(.94,.96),ease(.9,.944)-ease(.95,.995),{
+        hasCase:cycle<.495 || cycle>=.96,returning:cycle>=.57 && cycle<.88,load,flight
+      })
+      $('motion').textContent=cycle<.30?'Load one round through the side gate':
+        cycle<.495?'Bolt draws the spent case back':cycle<.555?'Case ejects  /  carrier rises':
+        cycle<.65?'Fresh round aligned':cycle<.88?'Bolt guides the round forward':
+        cycle<.94?'Lever closed  /  ready':'Trigger  /  hammer falls'
+    }else if(double){
+      const pull=T.MathUtils.smoothstep(cycle,.08,.56)
+      const drop=T.MathUtils.smoothstep(cycle,.56,.597)
+      const reset=T.MathUtils.smoothstep(cycle,.72,.95)
+      pistol.pose(pull-drop,pull,0,pull-reset)
+      $('motion').textContent=cycle<.56?'Trigger draws the hammer and turns the cylinder':cycle<.72?'Hammer falls  /  one shot':'Release trigger to reset'
     }else{
       const progress=(start,end)=>T.MathUtils.smoothstep(cycle,start,end)
       const rise=progress(.05,.29)
