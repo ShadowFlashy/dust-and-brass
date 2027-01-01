@@ -4,7 +4,9 @@ export const names = ['Revolver', 'Quick shot', 'Gatling']
 export const step = Math.PI / 3  // six shots per revolution
 
 export class Round {
-  constructor(mode=0) {
+  constructor(mode=0,free=false) {
+    this.free=free
+    this.open=false
     this.mode = mode
     this.shots = []
     this.score = this.hits = this.errors = 0
@@ -13,14 +15,29 @@ export class Round {
     this.start = this.finish = null
     this.previous = null
   }
-  get done() { return this.shots.length === order.length }
+  get done() { return !this.free && this.shots.length === order.length }
+  get manual() {return this.free && this.mode===0}
+  get empty() {return this.manual && this.shots.length===6}
+  openCylinder(){
+    if(!this.manual || this.open || !this.shots.length) return false
+    this.cocked=false
+    this.hammer=0
+    this.open=true
+    return true
+  }
+  load(){
+    if(!this.open) return false
+    this.shots=[]
+    this.open=false
+    return true
+  }
   get target() { return order[this.shots.length] }
   elapsed(now) { return this.start === null ? 0 : (this.finish ?? now) - this.start }
 
   // Pulling part way moves the model. A full pull locks it back.
   // A held stick must return near centre before it can cock again.
   thumb(amount,now) {
-    if(this.done || this.mode !== 0) return false
+    if(this.done || this.empty || this.open || this.mode !== 0) return false
     if(amount < .2) this.latched = false
     if(this.cocked || this.latched) return false
     this.hammer = Math.min(1,Math.max(0,amount)/.72)
@@ -32,7 +49,7 @@ export class Round {
 
   // An edge (one press) comes from the input adapter. Radius 1 is the rim.
   pull(radius,now) {
-    if(this.done) return
+    if(this.done || this.empty || this.open) return
     this.start ??= now
     if(this.mode === 0 && !this.cocked) {
       this.errors++
@@ -44,6 +61,7 @@ export class Round {
     if(points) this.hits++
     this.score += points
     this.shots.push({plate:this.target+1, ms:Math.round(now-this.start), points})
+    if(this.free && !this.manual && this.shots.length===6) this.shots=[]
     if(this.done) this.finish = now
     return points
   }

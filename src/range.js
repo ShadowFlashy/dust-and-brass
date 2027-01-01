@@ -173,9 +173,11 @@ export function makeRange(world) {
     box(town,dark,x,y/2,z-.2,.145,y,.18)
     box(town,plank,x,.13,z,.92,.19,.63)
     for(const k of [-1,1]) box(town,plank,x+.165*k,.41,z-.07,.095,.85,.11).rotation.z=.42*k
-    rod(town,0x522d23,x,y,z-.084,radius+.035,.12,'z',48)
+    const face=group(world,x,y,z)
+    rod(face,0x522d23,0,0,-.084,radius+.035,.12,'z',48)
     for(const [j,r] of [1,.94,.77,.59,.4,.23].entries())
-      rod(town,[0x382629,0xc43221,0xfff0cc,0xc43221,0xfff0cc,0xc43221][j],x,y,z-.018+j*.003,radius*r,.006,'z',48)
+      rod(face,[0x382629,0xc43221,0xfff0cc,0xc43221,0xfff0cc,0xc43221][j],0,0,-.018+j*.003,radius*r,.006,'z',48)
+    batch(face)
     const marker=group(world,x,y,z+.01)
     const gold=new T.MeshBasicMaterial({color:0xffe154})
     const ring=shape(marker,new T.TorusGeometry(.535,.027,6,64),gold,0,0,0)
@@ -186,7 +188,7 @@ export function makeRange(world) {
       box(arrow,gold,.107*s,.01,.03,.295,.084,.045).rotation.z=s*.62
     }
     for(const piece of arrow.children) piece.castShadow=false
-    plates.push({x,y,z,radius,marker,arrow})
+    plates.push({x,y,z,radius,marker,arrow,face})
   }
   batch(town)
   return {plates,wheel}

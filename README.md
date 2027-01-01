@@ -1,10 +1,12 @@
 # Dust & Brass
 
-[Play the gallery](https://shadowflashy.github.io/dust-and-brass/) · WebXR and desktop · Six shots per round
+[Play the sandbox](https://shadowflashy.github.io/dust-and-brass/) · [Open the six-shot study](https://shadowflashy.github.io/dust-and-brass/?study) · WebXR and desktop
 
-![The range, with a gold ring around the active target](assets/range.png)
+![The Western range with four cans and five swinging targets](assets/range.png)
 
-Shoot the marked plate. The gold ring moves after every shot, even a miss. A hit scores 10, a bullseye 15. A perfect round scores 90.
+**Sandbox** starts in free play. Shoot any can or plate. Plates swing back and cans return after a short flight. Revolver opens its cylinder after six shots. To reload early after at least one shot, press the free-hand trigger. Grip the glowing loader below with that hand and bring it near the highlighted cylinder until it snaps in. Release to return a dropped loader. On desktop use E to open, then E to refill, or use the reload button. Quick shot and Gatling refill automatically.
+
+**Study** keeps the order and targets fixed. Shoot the plate with the gold ring. The ring moves after every shot, even a miss. A hit scores 10, a bullseye 15. A perfect round scores 90. Choose Sandbox or Study before entering VR.
 
 ## Start in VR
 
@@ -22,7 +24,7 @@ In VR, flick the support stick sideways to change modes and use the support trig
 
 ## Session log
 
-Select the bar chart after playing. Completed rounds stay in this tab until reload or close. Export CSV before leaving. The game sends no measurements to a server. The timer starts at the first full cock, attempted trigger pull or crank travel beyond 0.08 radians. It stops at shot six. A dry trigger counts as an early pull without using a round. The log distinguishes desktop and VR input.
+Select the bar chart after playing. Only completed Study rounds stay in this tab until refresh or close. Export CSV before leaving. The game sends no measurements to a server. The timer starts at the first full cock, attempted trigger pull or crank travel beyond 0.08 radians. It stops at shot six. A dry trigger counts as an early pull without using a round. The log distinguishes desktop and VR input.
 
 The CSV also records the first-to-sixth shot interval in milliseconds for comparisons with the same starting event. For revolver strokes captured across multiple VR frames, the game records the number of usable strokes and their mean change in aim, in degrees. This is the angle between the controller directions near the start of the pull and at lock. It includes deliberate aiming. A blank mean means no measurable strokes. No raw hand positions are exported.
 
@@ -37,6 +39,7 @@ Compare the [normal scene](https://shadowflashy.github.io/dust-and-brass/?profil
 Use Node.js 22 and npm. Run `npm ci`, then `npm test` and `npm run build` after source edits. Commit the rebuilt `game.js` alongside the source. GitHub Pages serves the root of main.
 
 - [rules.js](src/rules.js) handles the hammer latch, rotation, ray intersection and scoring.
+- [sandbox.js](src/sandbox.js) handles moving plates, can flight and the two-handed reload.
 - [controls.js](src/controls.js) maps WebXR controller values and checks crank grip distance.
 - [main.js](src/main.js) connects desktop input and XR poses to the same rules, then updates the scene, scoreboard and CSV.
 - [art.js](src/art.js) and [range.js](src/range.js) build the scene from geometry. [sound.js](src/sound.js) creates brief effects with Web Audio.

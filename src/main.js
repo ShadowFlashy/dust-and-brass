@@ -3,12 +3,15 @@ import {Round, names, order, radiusOnPlate} from './rules.js'
 import {readPad, crankAngle, ThumbMotion} from './controls.js'
 import {group,ball,card,revolver,gatling} from './art.js'
 import {makeRange} from './range.js'
+import {makeSandbox} from './sandbox.js'
 import * as sound from './sound.js'
 
 const $=id=>document.getElementById(id)
 const view=$('view'), panel=$('panel')
 const renderer=new T.WebGLRenderer({canvas:view,antialias:true,alpha:false})
-const profile=new URLSearchParams(location.search).has('profile')
+const query=new URLSearchParams(location.search)
+const profile=query.has('profile')
+let free=!query.has('study') && !profile
 renderer.xr.enabled=true
 renderer.xr.setReferenceSpaceType('local')
 renderer.shadowMap.enabled=true
@@ -22,6 +25,7 @@ const world=group(scene)
 const {plates,wheel}=makeRange(world)
 const {gun,hammer,cylinder}=revolver(world)
 const {rig,rotor,crank}=gatling(world)
+const sandbox=makeSandbox(world,plates,gun,cylinder)
 const dot=ball(world,new T.MeshBasicMaterial({color:0x9fffff}),0,0,0,.03,undefined,undefined,1)
 const grip=ball(world,new T.MeshBasicMaterial({color:0xffe6a1}),0,0,0,.03,undefined,undefined,1)
 const flash=ball(world,new T.MeshBasicMaterial({color:0xffed94}),0,0,0,.05)
@@ -60,6 +64,11 @@ function pulse(strength,duration){
   actuator?.pulse?.(strength,duration)?.catch(()=>{})
 }
 function updateLabels(){
+  $('metric').textContent=free?'HITS':'TIME'
+  $('free').setAttribute('aria-pressed',free)
+  $('study').setAttribute('aria-pressed',!free)
+  $('reload').hidden=!round.manual || round.shots.length===0
+  $('reload').textContent=round.open?'Insert rounds  E':'Reload  E'
   $('score').textContent=String(round.score).padStart(3,'0')
   $('rounds').innerHTML=order.map((_,i)=>'<i class="'+(i<round.shots.length?'used':'')+'"></i>').join('')
   $('rounds').setAttribute('aria-label',(6-round.shots.length)+' shots remaining')
@@ -71,10 +80,16 @@ function updateLabels(){
     '<kbd>Space</kbd> Cock <kbd>Click</kbd> Fire'
   if(matchMedia('(pointer:coarse)').matches && !round.done)
     $('keys').textContent=['First tap cocks • Tap target to fire','Tap a target to fire','Tap to aim • Drag around dial'][round.mode]
-  for(const [i,p] of plates.entries()) p.marker.visible=round.target===i
+  if(free && round.mode===1) $('status').textContent='Hit any can or plate'
+  if(round.open){
+    $('status').textContent='Cylinder open'
+    $('keys').innerHTML='<kbd>E</kbd> Insert six rounds'
+  }
+  for(const [i,p] of plates.entries()) p.marker.visible=!free && round.target===i
 }
 function reset(mode=round.mode){
-  round=new Round(mode)
+  round=new Round(mode,free)
+  sandbox.reset(free)
   motion=new ThumbMotion()
   drag=false
   fired=-1000
@@ -86,8 +101,20 @@ function reset(mode=round.mode){
   panel.close()
   updateLabels()
 }
+function reload(){
+  if(round.open) {
+    round.load()
+    message('Six rounds loaded')
+  } else if(!round.openCylinder()) return
+  sound.click()
+  pulse(.25,65)
+  updateLabels()
+}
+$('free').onclick=()=>{if(!free){free=true;reset()}}
+$('study').onclick=()=>{if(free){free=false;reset()}}
+$('reload').onclick=reload
 function cock(amount){
-  const canMeasure=vr && round.mode===0 && !round.cocked && !round.latched && !round.done
+  const canMeasure=vr && !free && round.mode===0 && !round.cocked && !round.latched && !round.done
   const locked=round.thumb(amount,now())
   if(canMeasure) motion.sample(amount,aim.ray.direction,locked)
   if(locked){
@@ -97,9 +124,9 @@ function cock(amount){
   }
 }
 function fire(){
-  if(round.done) return
-  const p=plates[round.target]
-  const radius=radiusOnPlate(aim.ray.origin,aim.ray.direction,p)
+  if(round.done || round.open || round.empty) return
+  const target=free?sandbox.find(aim.ray):null
+  const radius=free?target.radius:radiusOnPlate(aim.ray.origin,aim.ray.direction,plates[round.target])
   const result=round.pull(radius,now())
   if(result==='dry'){
     sound.dry()
@@ -108,9 +135,11 @@ function fire(){
     return
   }
   fired=now()
+  if(target?.item)target.item.hit=fired
+  if(round.empty)round.openCylinder()
   sound.shot(result)
   pulse(.46,65)
-  message(result===15?'Bullseye  +15':result? 'Hit  +10':'Miss')
+  message(round.open?'Empty • Reload':result===15?'Bullseye  +15':result? 'Hit  +10':'Miss')
   flash.position.set(0,0,rig.visible?-.68:-.32)
   flash.position.applyQuaternion((rig.visible?rig:gun).quaternion).add((rig.visible?rig:gun).position)
   updateLabels()
@@ -141,11 +170,12 @@ function moveAim(e) {
   $('aim').style.top=e.clientY+'px'
   desktopRay()
 }
-view.onpointermove=e=>{if(!vr && !drag && !rig.visible) moveAim(e)}
+view.onpointermove=e=>{if(!vr && !drag && !rig.visible && !round.open) moveAim(e)}
 view.oncontextmenu=e=>e.preventDefault()
 view.onpointerdown=e=>{
   if(vr || panel.open || drag) return
   sound.unlock()
+  if(round.open){reload();return}
   moveAim(e)
   if(round.done){results();return}
   if(rig.visible) {message('Drag around the dial');return}
@@ -173,6 +203,7 @@ addEventListener('keydown',e=>{
   if(vr || e.repeat || panel.open) return
   if(e.code==='Space'){e.preventDefault();sound.unlock();cock(1)}
   if(e.code==='KeyR') reset()
+  if(e.code==='KeyE') reload()
   if(['Digit1','Digit2','Digit3'].includes(e.code)) reset(Number(e.code.slice(-1))-1)
   if(e.code==='KeyH') guide()
 })
@@ -225,6 +256,7 @@ function headset(frame,t){
   const change=Math.abs(support.switchAxis)>.78
   if(change && !lastSwitch) reset((round.mode+(support.switchAxis>0?1:2))%3)
   if(round.done && support.trigger && !lastLeft) reset()
+  if(round.manual && support.trigger && !lastLeft && !round.open) reload()
   lastLeft=support.trigger
   lastSwitch=change
   const mounted=round.mode===2
@@ -244,9 +276,9 @@ function headset(frame,t){
   }
   aim.ray.origin.copy(gun.position)
   aim.ray.direction.set(0,0,-1).applyQuaternion(gun.quaternion)
-  const plate=plates[round.target]
+  const plate=free?(sandbox.find(aim.ray).item??plates[2]):plates[round.target]
   if(plate && aim.ray.direction.z<-.1){
-    const d=(plate.z+.07-gun.position.z)/aim.ray.direction.z
+    const d=(plate.z+(plate.can ? .21 : .07)-gun.position.z)/aim.ray.direction.z
     if(d>0){
       aim.ray.at(d,dot.position)
       dot.visible=true
@@ -263,6 +295,11 @@ function headset(frame,t){
     round.crank(a,t,fire)
     hint=a===null?'Aim left • Grip the crank with your right hand':'Keep gripping • Turn in a circle'
     grip.material.color.setHex(a===null?0xffe6a1:0x59efcb)
+  } else if(round.open){
+    dot.visible=false
+    const hand=leftHanded?right:left
+    grip.visible=setPose(frame,hand?.gripSpace??hand?.targetRaySpace,grip)
+    hint=sandbox.reloadHand(grip,support.squeeze,reload)
   } else {
     cock(dominant.pull)
     if(dominant.trigger && !lastTrigger) fire()
@@ -273,7 +310,7 @@ function headset(frame,t){
   paintBoard(hint,t)
 }
 function paintBoard(hint,t) {
-  const line=round.done?endLabel:names[round.mode]+'    /    '+round.score+' pts    /    '+(6-round.shots.length)+' left'
+  const line=round.done?endLabel:names[round.mode]+'    /    '+round.score+' pts    /    '+(free && !round.manual?round.hits+' hits':(6-round.shots.length)+' left')
   const note=round.done?(leftHanded?'Right':'Left')+' trigger to replay':feedback || hint
   if(lastBoard===line+note) return
   lastBoard=line+note
@@ -323,7 +360,8 @@ function dialog(label,title,body) {
 }
 function guide(){
   dialog('RANGE GUIDE','How to play',`
-    <p>Aim at the <b>gold ring</b>. It moves after every shot. You have six rounds. A hit earns 10 points, a bullseye 15. A premature trigger pull costs time, no ammo.</p>
+    <p><b>Sandbox</b> · Knock over cans and swing the plates. In Revolver the cylinder opens when empty, or open it early with the free-hand trigger. Grip the glowing loader below with that hand and bring it to the cylinder. On desktop use E to open and E to refill. Quick shot and Gatling refill automatically.</p>
+    <p><b>Study</b> · Only the gold ring scores. It moves after each shot. Six shots end a round. A hit earns 10 points, a bullseye 15. A premature pull costs time, no ammo.</p>
     <label><input id="southpaw" type="checkbox" ${leftHanded?'checked':''}> Use left hand for Revolver and Quick shot in VR</label>
     <p><b>Revolver</b> · Pull the aiming stick down or press the first face button to cock. Release, aim and press the trigger. On desktop use Space or right-click, then left-click. On touch, tap twice.</p>
     <p><b>Quick shot</b> · Same range, trigger only.</p>
@@ -345,7 +383,7 @@ function log(){
   dialog('THIS TAB ONLY','Session log',`
     ${records.length?'<table><thead><tr><th>Input</th><th>Mode</th><th>Hits</th><th>Early</th><th>Time</th></tr></thead><tbody>'+
     records.map(r=>`<tr><td>${r.input}</td><td>${r.mode}</td><td>${r.hits}/6</td><td>${r.early}</td><td>${(r.ms/1000).toFixed(1)}s</td></tr>`).join('')+'</tbody></table>':'<p>Complete a six-shot round to see results here.</p>'}
-    <p>The clock starts at the first full cock, trigger pull or crank movement. Only finished rounds are kept. Download before refreshing or closing this tab.</p>
+    <p>Only completed Study rounds appear here. The CSV includes the interval from shot one to six for fair timing. Download before refreshing or closing this tab.</p>
     <nav>${records.length?'<button id="save" class="gold">Download CSV</button>':''}<button id="back">Back to range</button></nav>`)
   $('back').onclick=()=>round.done?reset():panel.close()
   if(records.length) $('save').onclick=()=>{
@@ -368,7 +406,8 @@ renderer.setAnimationLoop((_,frame)=>{
   if(vr && frame) headset(frame,t)
   else if(!vr) desktopRay()
   wheel.rotation.z=t*.00024
-  if(!round.done) plates[round.target].arrow.position.y=.81+.047*Math.sin(t*.004)
+  if(free)sandbox.animate(t,round.open,leftHanded && vr,vr)
+  else if(!round.done) plates[round.target].arrow.position.y=.81+.047*Math.sin(t*.004)
   const kick=Math.max(0,1-(t-fired)/175)
   flash.visible=t-fired<60
   gun.rotateX(kick*.14)
@@ -377,7 +416,7 @@ renderer.setAnimationLoop((_,frame)=>{
   rotor.rotation.z=crank.rotation.x=round.angle
   if(!vr) {
     if(rig.visible) $('arm').style.transform='rotate('+round.angle+'rad)'
-    const clock=(round.elapsed(t)/1000).toFixed(1)+'s'
+    const clock=free?String(round.hits):(round.elapsed(t)/1000).toFixed(1)+'s'
     if($('time').textContent!==clock) $('time').textContent=clock
   }
   renderer.render(scene,camera)

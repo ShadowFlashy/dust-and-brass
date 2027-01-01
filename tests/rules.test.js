@@ -11,6 +11,30 @@ test('partial thumb travel moves the hammer but cannot fire',()=>{
   assert.equal(r.errors,1)
   assert.equal(r.shots.length,0)
 })
+test('sandbox can reload partway and cannot fire with the cylinder open',()=>{
+  const r=new Round(0,true)
+  assert.equal(r.openCylinder(),false)
+  r.thumb(1,0);r.thumb(0,0);r.pull(0,10)
+  assert.ok(r.openCylinder())
+  assert.ok(!r.thumb(1,11))
+  assert.equal(r.pull(0,12),undefined)
+  assert.ok(r.load())
+  assert.equal(r.score,15)
+  assert.equal(r.shots.length,0)
+  for(let i=0;i<6;i++){r.thumb(1,12);r.thumb(0,13);r.pull(1,14)}
+  assert.ok(r.empty && !r.done)
+  assert.equal(r.pull(1,15),undefined)
+  assert.equal(r.hits,7)
+})
+test('sandbox quick shot and crank can continue, while study stops after six',()=>{
+  for(const mode of [1,2]){
+    const r=new Round(mode,true)
+    for(let i=0;i<14;i++)r.pull(1,i)
+    assert.equal(r.hits,14)
+    assert.equal(r.shots.length,2)
+    assert.equal(r.done,false)
+  }
+})
 test('thumb motion measures angular change only on a sampled stroke',()=>{
   const m=new ThumbMotion(), forward={x:0,y:0,z:-1}, side={x:1,y:0,z:0}
   m.sample(.8,forward,true)
