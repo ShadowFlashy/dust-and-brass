@@ -1,8 +1,9 @@
+import {gatling} from './gatling.js'
+import {rifle} from './rifle.js'
 import {revolver} from './revolver.js'
 import {glove} from './hands.js'
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
-import {gatling,rifle} from './art.js'
 
 // Inspection is a separate camera on copies of the game props. Its slow
 // demonstration loop never calls the game rules or writes a Study result.
@@ -14,7 +15,7 @@ export function inspection(renderer,range){
   orbit.enableDamping=true
   orbit.minDistance=.12
   orbit.maxDistance=5
-  let hand,testing=false
+  let hand,testing=false,detail=false
   let scene,pistol,gated,sideGate=false,mount,longGun,isRifle=false,showBig=false,active=false,playing=true,cycle=0,last=0,full=false
   function build(){
     scene=new T.Scene()
@@ -44,15 +45,21 @@ export function inspection(renderer,range){
     if(testing){
       orbit.target.set(0,.046,0)
       camera.position.set(.13*scale,.085,.448*scale)
+    }else if(showBig && detail){
+      orbit.target.set(.065,1.174,.049)
+      camera.position.set(.743*scale,1.476,.749*scale)
     }else if(showBig && full){
-      orbit.target.set(0,.5,-.13)
-      camera.position.set(2.56*scale,1.47,2.38*scale)
+      orbit.target.set(0,.47,-.13)
+      camera.position.set(2.95*scale,1.39,2.7*scale)
     }else if(showBig){
-      orbit.target.set(0,1.27,-.18)
-      camera.position.set(1.18*scale,1.65,.53*scale)
+      orbit.target.set(0,1.285,-.197)
+      camera.position.set(1.192*scale,1.56,.314*scale)
+    }else if(isRifle && full){
+      orbit.target.set(0,-.084,-.03)
+      camera.position.set(.525*scale,.024,.094*scale)
     }else if(isRifle){
-      orbit.target.set(0,-.11,-.16)
-      camera.position.set(-1.11*scale,.21,.46*scale)
+      orbit.target.set(0,-.112,-.17)
+      camera.position.set(1.14*scale,.153,.045*scale)
     }else if(full){
       orbit.target.set(0,-.011,-.014)
       camera.position.set((sideGate?.112:-.112)*scale,.092*scale,.151*scale)
@@ -80,14 +87,17 @@ export function inspection(renderer,range){
     mount.rig.visible=mount.fork.visible=mount.feet.visible=big
     $('model').textContent=big?'Gatling':isRifle?'Lever rifle':sideGate?'Gate revolver':'Top break'
     $('switchProp').textContent=big?'View rifle':isRifle?'View side gate':sideGate?'View top break':'View Gatling'
-    $('wide').hidden=isRifle
+    detail=false
+    $('detail').hidden=!big || testing
+    $('detail').textContent='Crank view'
+    $('wide').hidden=false
     if(testing){
       longGun.gun.visible=pistol.gun.visible=gated.gun.visible=false
       mount.rig.visible=mount.fork.visible=mount.feet.visible=false
       $('model').textContent='Finger movement'
       $('wide').hidden=true
     }
-    $('wide').textContent=big?'Show tripod':'Hammer view'
+    $('wide').textContent=big?'Show tripod':isRifle?'Lever view':'Hammer view'
     frame()
   }
   function toggle(mode){
@@ -105,9 +115,18 @@ export function inspection(renderer,range){
   const sliders=Array.from(document.querySelectorAll('#digits input'))
   $('glove').onclick=()=>setModel(showBig?2:isRifle?3:sideGate?4:0,!testing)
   $('switchProp').onclick=()=>setModel(showBig?3:isRifle?4:sideGate?0:2)
+  $('detail').onclick=()=>{
+    detail=!detail
+    full=false
+    $('detail').textContent=detail?'Full view':'Crank view'
+    $('wide').textContent='Show tripod'
+    frame()
+  }
   $('wide').onclick=()=>{
+    detail=false
+    $('detail').textContent='Crank view'
     full=!full
-    $('wide').textContent=showBig?(full?'Close up':'Show tripod'):(full?'Full view':'Hammer view')
+    $('wide').textContent=showBig?(full?'Close up':'Show tripod'):(full?'Full view':isRifle?'Lever view':'Hammer view')
     frame()
   }
   $('playMotion').onclick=()=>{
@@ -128,9 +147,14 @@ export function inspection(renderer,range){
       hand.pose(sliders.map(el=>Number(el.value)),.04)
       $('motion').textContent='Preview each finger'
     }else if(showBig){
-      mount.turn(cycle*2*Math.PI)
-      mount.magazine.count(12-Math.floor(cycle*10))
-      $('motion').textContent='Crank  /  rotating barrels and feed'
+      // One full turn advances ten positions. Swap clips at the top
+      // of the lift, matching the removable stick used on the range.
+      const turn=Math.min(1,cycle/.76)
+      const lift=T.MathUtils.smoothstep(cycle,.76,.875)-T.MathUtils.smoothstep(cycle,.89,1)
+      mount.turn(turn*2*Math.PI)
+      mount.magazine.count(cycle<.88?12-Math.floor(turn*10):12)
+      mount.magazine.root.position.y=.103+.087*lift
+      $('motion').textContent=cycle<.76?'Crank  /  rotating barrels and feed':cycle<.88?'Lift the stick':'Seat the fresh stick'
     }else if(isRifle){
       const swing=Math.sin(Math.PI*cycle)**2
       longGun.pose(swing,cycle>.5 && cycle<.9?1:0,cycle>.9?1:0)

@@ -24,8 +24,10 @@ export function workbench(world,models,mount){
     ink.filter='blur(8px)'
     ink.fillStyle='rgba(12,6,3,.78)'
     if(rifle){
-      ink.fillRect(23,54,480,37)
-      ink.fillRect(423,59,320,58)
+      ink.fillRect(22,52,481,33)
+      ink.beginPath()
+      ink.moveTo(391,55);ink.lineTo(522,58);ink.lineTo(736,103)
+      ink.lineTo(742,145);ink.lineTo(500,95);ink.lineTo(391,85);ink.fill()
     }else{
       ink.fillRect(167,81,24,226)
       ink.fillRect(151,259,50,73)
@@ -84,21 +86,36 @@ export function workbench(world,models,mount){
 // A magazine has to leave the feed before a new one can enter it.
 export function magazineControls(mount){
   const {rig,magazine,spare,ring,rack}=mount
-  let pulling=false,holding=false,release=false
+  let pulling=false,holding=false,release=false,swapAt=-1000,inserted=true,lastCount=12
   const local=new T.Vector3(),start=new T.Vector3()
   function reset(){
     pulling=holding=release=false
+    swapAt=-1000
+    inserted=true
+    lastCount=12
     magazine.root.position.y=.103
   }
-  function show(round,vr){
+  function show(round,vr,t){
     const enabled=round.mode===2 && round.free
     spare.root.visible=rack.visible=enabled && vr
     if(!holding){
       spare.root.position.copy(rack.position)
       spare.root.quaternion.identity()
     }
+    const amount=round.mode!==2?12:round.free?round.ammo:12-round.shots.length
     magazine.root.visible=round.mode!==2 || round.magazine
-    magazine.count(enabled?round.ammo:12)
+    if(!vr && enabled){
+      // Animate the two key presses. In VR the controller supplies this pose.
+      if(inserted!==round.magazine){
+        inserted=round.magazine
+        swapAt=t
+      }
+      const lift=T.MathUtils.smoothstep(t-swapAt,0,245)
+      magazine.root.position.y=.103+.126*(inserted?1-lift:lift)
+      magazine.root.visible=inserted || lift<1
+      if(inserted)lastCount=amount
+      magazine.count(lastCount)
+    }else magazine.count(amount)
     ring.visible=enabled && round.needsStick
     ring.position.y=round.magazine?.364:.162
   }

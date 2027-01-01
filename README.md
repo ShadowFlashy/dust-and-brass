@@ -52,7 +52,7 @@ Use the controllers for the game actions. A stick pull cocks the hammer in every
 
 The optional helper starts with the local VR session. It sends curls over a loopback-only connection, ignores estimated-only skeletons and stops when the last connection closes. Stale readings expire after 250 ms. Curls are never written to the Study log or sent to GitHub.
 
-**B** looks down at the bench in Sandbox. Click a prop to equip it. **I** opens the model viewer. On either revolver, choose **Hammer view** to see the thumb pad and latch up close. Drag to rotate, scroll to zoom, or pause and scrub the animation. **1–5** change modes, **R** restarts and **H** opens help.
+**B** looks down at the bench in Sandbox. Click a prop to equip it. **I** opens the model viewer. Choose **Hammer view** for a revolver, **Lever view** for the rifle or **Crank view** for the Gatling. **Show tripod** steps back far enough to see the complete stand. Drag to rotate, scroll to zoom, or pause and scrub the animation. **1–5** change modes, **R** restarts and **H** opens help.
 
 ## Session log
 
@@ -73,7 +73,7 @@ Use Node.js 22 and npm. Run `npm ci`, then `npm test` and `npm run build` after 
 - [rules.js](src/rules.js) handles the hammer latch, rotation, ray intersection and scoring. [challenges.js](src/challenges.js) keeps the minigame state separate from Study.
 - [sandbox.js](src/sandbox.js) handles the moving targets and two revolver reloads. [workbench.js](src/workbench.js) handles pickup and the stick magazine.
 - [controls.js](src/controls.js) maps WebXR controller values and checks crank and lever movements. [main.js](src/main.js) connects desktop input and XR poses to the same rules and session log.
-- [art.js](src/art.js) builds the rifle, Gatling and shared shapes. [revolver.js](src/revolver.js) builds and animates the two revolvers. [prop-finishes.js](src/prop-finishes.js) generates the wood grain, steel finishes and scrollwork. [inspect.js](src/inspect.js) previews copies with their own camera. [surfaces.js](src/surfaces.js) handles textures and [sound.js](src/sound.js) plays the [CC0 recordings from Freesound](assets/Recordings.md).
+- [art.js](src/art.js) and [contours.js](src/contours.js) define shared shapes. [rifle.js](src/rifle.js) animates the lever, hammer and slide. [gatling.js](src/gatling.js) keeps the tripod still as the cradle turns, the barrels rotate and the visible stack drops. [revolver.js](src/revolver.js) builds and animates the two revolvers. [prop-finishes.js](src/prop-finishes.js) generates the wood grain, steel finishes and scrollwork. [inspect.js](src/inspect.js) previews copies with their own camera. [surfaces.js](src/surfaces.js) handles textures and [sound.js](src/sound.js) plays the [CC0 recordings from Freesound](assets/Recordings.md).
 
 [hands.js](src/hands.js) animates the gloves. [fingers.js](src/fingers.js) checks the source values. Tests include desktop play and a stereo session with simulated controllers using [IWER](https://meta-quest.github.io/immersive-web-emulation-runtime/getting-started.html). Physical mapping, reach, comfort and vibration depend on the target hardware.
 

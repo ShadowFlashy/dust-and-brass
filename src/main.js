@@ -1,3 +1,5 @@
+import {gatling} from './gatling.js'
+import {rifle} from './rifle.js'
 import {revolver} from './revolver.js'
 import {makeHands} from './hands.js'
 import {makeEffects} from './effects.js'
@@ -10,7 +12,7 @@ import {inspection} from './inspect.js'
 import * as T from 'three'
 import {Round, names, order, radiusOnPlate} from './rules.js'
 import {readPad, crankAngle, ThumbMotion} from './controls.js'
-import {group,ball,card,gatling,rifle} from './art.js'
+import {group,ball,card} from './art.js'
 import {makeRange} from './range.js'
 import {makeSandbox} from './sandbox.js'
 import * as sound from './sound.js'
@@ -75,6 +77,7 @@ function drawBench(){
   renderer.render(scene,tableCam)
 }
 let stage=free?0:1,challenge=new Challenge(stage)
+let leverShown=0,leverStart=-1000
 let lockedAt=-1000,hover=-1,touching=false,swing=0,previousFrame=0,dryTime=-1000
 const sandbox=makeSandbox(world,plates,gun,cylinder)
 const dot=ball(world,new T.MeshBasicMaterial({color:0x9fffff}),0,0,0,.03,undefined,undefined,1)
@@ -181,7 +184,8 @@ function reset(mode=round.mode){
   round=new Round(mode,free)
   challenge=new Challenge(stage,now())
   effects.clear()
-  swing=0
+  swing=leverShown=0
+  leverStart=-1000
   lever.reset()
   sticks.reset()
   mount.turn(0)
@@ -243,6 +247,7 @@ $('reload').onclick=reload
 function cock(amount){
   if(round.mode===3){
     if(amount && !lever.forward){
+      leverStart=now()
       lever.forward=true
       lever.travel=1
       leverAction('out')
@@ -314,7 +319,9 @@ function fire(){
 function placeStand(){
   // Always planted on the right, within reach of the tracked crank hand.
   const shift=Math.min(1,camera.aspect/.98)
-  mount.position(vr?.38:1.22*shift,vr?-.42:camera.position.z-1.52)
+  if(vr)mount.position(.38,-.42)
+  else if(round.mode===2)mount.position(.505*Math.min(1,camera.aspect/1.53),camera.position.z-1.26)
+  else mount.position(1.22*shift,camera.position.z-1.52)
   mount.pointAt(round.mode===2?aim.ray.at(6,new T.Vector3()):new T.Vector3(vr?2.36:-.81,1.27,-6.5))
 }
 function desktopRay(){
@@ -324,8 +331,9 @@ function desktopRay(){
   gun.quaternion.setFromUnitVectors(new T.Vector3(0,0,-1),aim.ray.at(6,new T.Vector3()).sub(gun.position).normalize())
   gun.rotateZ(.104)
   if(round.mode===3){
-    gun.position.set(camera.position.x+.121*shift,camera.position.y-.124,camera.position.z-.34)
+    gun.position.set(camera.position.x+.124*shift,camera.position.y-.111,camera.position.z-.387)
     gun.quaternion.setFromUnitVectors(new T.Vector3(0,0,-1),aim.ray.at(6,new T.Vector3()).sub(gun.position).normalize())
+    gun.rotateZ(.107)
   }
   lowered=point.y<-.35
   placeStand()
@@ -703,7 +711,7 @@ renderer.setAnimationLoop((_,frame)=>{
   signs.update(stage,hover,vr)
   rival.animate(challenge,t)
   bench.show(vr,stowed?-1:round.mode)
-  sticks.show(round,vr)
+  sticks.show(round,vr,t)
   wheel.rotation.z=t*.00024
   if(free)sandbox.animate(t,round.open,leftHanded && vr,vr,round.mode===4?gated.port:round.mode===3?repeater.port:null)
   else if(!round.done) plates[round.target].arrow.position.y=.81+.047*Math.sin(t*.004)
@@ -720,8 +728,12 @@ renderer.setAnimationLoop((_,frame)=>{
   if((round.mode===0 || round.mode===1) && round.open && swing>=.8 && oldSwing<.8)effects.eject(gun,new T.Vector3(0,.034,-.054),round.shots.length,t)
   effects.animate(t)
   const stroke=Math.max(0,1-(t-Math.max(fired,dryTime))/130)
-  if(round.mode===3)repeater.pose(lever.travel,round.cocked?1:0,stroke,swing)
-  else if(round.mode!==2){
+  if(round.mode===3){
+    // A quick key tap still shows a full stroke. Hand tracking is continuous.
+    const target=lever.forward || t-leverStart<118 ? 1 : 0
+    leverShown=vr?lever.travel:T.MathUtils.clamp(leverShown+Math.sign(target-leverShown)*dt*10,0,1)
+    repeater.pose(leverShown,round.cocked?1:0,stroke,swing)
+  }else if(round.mode!==2){
     // The mouse has no analogue travel. Ease the thumb onto the hammer,
     // then let go while the hammer remains locked. VR uses the live stick.
     const manual=round.mode===0 || round.mode===4
@@ -734,7 +746,7 @@ renderer.setAnimationLoop((_,frame)=>{
   if(vr){
     hands.update(frame,t,dt,gun,round,leftHanded,setPose,stroke,lever,stowed,renderer.xr.getReferenceSpace())
     grip.visible=false
-  }else hands.desktop(gun,round,stroke,dt,t-lockedAt)
+  }else hands.desktop(gun,round,stroke,dt,t-lockedAt,leverShown)
   if(!vr) {
     if(round.mode===2) $('arm').style.transform='rotate('+round.angle+'rad)'
     const clock=stage===2?Math.max(0,Math.ceil((challenge.deadline-t)/1000))+'s':stage===3?Math.min(5,challenge.attempts+1)+'/5':free?String(round.hits):(round.elapsed(t)/1000).toFixed(1)+'s'

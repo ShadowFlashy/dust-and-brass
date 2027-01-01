@@ -147,9 +147,25 @@ export function glove(parent,side){
 export function makeHands(world){
   const feed=indexFeed()
   const pair={left:glove(world,'left'),right:glove(world,'right')}
+  // A short folded sleeve continues the desktop support arm past the
+  // camera edge. Tracked mode keeps the wrist free to move independently.
+  const seam=[[.027,.026],[.033,.036],[.045,.036],[.052,.04],[.061,.042],[.069,.041],
+    [.08,.045],[.091,.045],[.113,.042],[.13,.05],[.144,.051],[.16,.048],[.19,.054],[.28,.055]]
+  const sleeve=new T.Mesh(new T.LatheGeometry(seam.map(([y,r])=>new T.Vector2(r,y)),24),
+    new T.MeshStandardMaterial({color:0x394553,roughness:.93}))
+  sleeve.geometry.rotateX(Math.PI/2)
+  const vertices=sleeve.geometry.attributes.position
+  for(let i=0;i<vertices.count;i++){
+    const t=Math.max(0,vertices.getZ(i)-.03)
+    const fold=1+.046*Math.cos(160*t+vertices.getX(i)*55)*Math.min(t*25,1)
+    vertices.setXYZ(i,vertices.getX(i)*fold-t*.94,vertices.getY(i)*fold-t*.89,vertices.getZ(i))
+  }
+  sleeve.geometry.computeVertexNormals()
+  sleeve.visible=false
+  world.add(sleeve)
   const anchor=new T.Object3D()
   let mode=''
-  function hide(){for(const hand of Object.values(pair))hand.root.visible=false}
+  function hide(){sleeve.visible=false;for(const hand of Object.values(pair))hand.root.visible=false}
   function update(frame,t,dt,gun,round,leftHanded,setPose,stroke,lever,stowed,frameReference){
     hide()
     if(!frame || frame.session.visibilityState!=='visible')return
@@ -174,9 +190,10 @@ export function makeHands(world){
       type.push(raw?'Index':'Estimated')
       if(holding){
         const rifle=round.mode===3
-        hand.attach(gun,rifle?.032:.029,rifle?-.045:-.058,rifle?.094:round.mode===4?.108:.126)
+        hand.attach(gun,rifle?.034:.029,rifle?-.077:-.058,rifle?.111:round.mode===4?.108:.126)
         if(rifle){
-          hand.root.translateZ(-lever.travel*.088)
+          hand.root.translateZ(-lever.travel*.091)
+          hand.root.translateX(lever.travel*.044*(leftHanded?-1:1))
           hand.root.rotateY((leftHanded?-1:1)*lever.travel*.44)
         }
         // Keep contact when the browser only supplies buttons. Real curls
@@ -184,8 +201,8 @@ export function makeHands(world){
         if(!raw)for(let f=2;f<5;f++)c[f]=.94+.06*c[f]
         c[1]=Math.max(c[1],stroke)
       }else if(!dominant && round.mode===3 && lever.origin){
-        hand.attach(gun,.012,-.052,-.185,-Math.PI*.87)
-        if(!raw)for(let f=1;f<5;f++)c[f]=.76
+        hand.attach(gun,.014,-.068,-.192,-Math.PI*.885)
+        if(!raw)for(let f=1;f<5;f++)c[f]=.64
       }else{
         // Grip space centres the palm. Target ray space points along
         // an extended finger, even when grip axes differ across devices.
@@ -201,10 +218,22 @@ export function makeHands(world){
     }
     mode=[...new Set(type)].join(' + ')
   }
-  function desktop(gun,round,stroke,dt,elapsed){
-    const hand=pair.right
-    hand.root.visible=gun.visible && round.mode!==3 && round.mode!==2
+  function desktop(gun,round,stroke,dt,elapsed,lever){
+    const hand=pair.right,support=pair.left
+    hand.root.visible=gun.visible && round.mode!==2
+    support.root.visible=hand.root.visible && round.mode===3 && !round.open
+    sleeve.visible=support.root.visible
     if(!hand.root.visible)return
+    if(round.mode===3){
+      hand.attach(gun,.034,-.077-.044*lever,.111-.091*lever)
+      hand.root.rotateY(lever*.5)
+      hand.pose([.2,stroke,.94,.96,.96],dt,true)
+      support.attach(gun,.014,-.068,-.192,-Math.PI*.885)
+      support.pose([.56,.64,.65,.66,.67],dt)
+      sleeve.position.set(-.014,-.068,-.192).applyQuaternion(gun.quaternion).add(gun.position)
+      sleeve.quaternion.copy(gun.quaternion)
+      return
+    }
     hand.attach(gun,.029,-.058,round.mode===4?.108:.126)
     const press=round.cocked?T.MathUtils.smoothstep(elapsed,0,85)*(1-T.MathUtils.smoothstep(elapsed,150,276)):0
     hand.pose([.22,stroke,.97,.96,.96],dt,true,press)

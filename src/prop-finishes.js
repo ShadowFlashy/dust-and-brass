@@ -160,3 +160,32 @@ const walnutMap=canvas(512,1024,(c,w,h)=>{
   c.putImageData(img,0,0)
 })
 export const walnut=material('walnut',0xffffff,.59,{metalness:.035,map:walnutMap,envMapIntensity:.34})
+
+// Cast brass has a softer reflection than the highlights on the turned edges.
+export const aged=material('cast',0xf3bd72,.455,{map:wear,envMapIntensity:.74,metalness:.8})
+export const bright=trim(0xedbc74), umber=trim(0x875b36), gunmetal=iron(0x373e48)
+export const oiled=walnut.clone()
+oiled.name='finish-oiled'
+oiled.color.setHex(0xe4ddca)
+oiled.roughness=.49
+
+// Etchings have little depth. A small texture keeps the scrolling lines
+// legible at arm's length without adding a separate mesh per stroke.
+export function engraving(name,draw){
+  const map=canvas(1024,512,(c,w,h)=>{
+    c.fillStyle='#d2a361';c.fillRect(0,0,w,h)
+    for(let i=0;i<58000;i++){
+      c.fillStyle=i%2?'#ffedbd14':'#55341118'
+      c.fillRect(random()*w,random()*h,random()*13,.5+random())
+    }
+    c.lineJoin=c.lineCap='round'
+    const stroke=(path,size=4)=>{
+      const p=new Path2D(path)
+      c.save();c.translate(1,2);c.strokeStyle='#ffdb95';c.lineWidth=size+1;c.stroke(p);c.restore()
+      c.strokeStyle='#70462c';c.lineWidth=size;c.stroke(p)
+    }
+    draw(c,stroke)
+  })
+  map.wrapS=map.wrapT=T.ClampToEdgeWrapping
+  return material(name,0xffffff,.435,{metalness:.8,map,envMapIntensity:.74})
+}
