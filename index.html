@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dust &amp; Brass · VR Shooting Gallery</title>
+<link rel="icon" href="assets/star.svg"><link rel="stylesheet" href="style.css">
+</head><body>
+<canvas id="view" aria-label="Western target range. Aim at the gold ring."></canvas>
+<div id="hud">
+<header>
+<div class="brand"><img src="assets/star.svg" alt=""><div>Dust &amp; Brass<small>SHOOTING GALLERY</small></div></div>
+<div class="stats"><div><small>SCORE</small><b id="score">000</b></div><div><small>ROUNDS</small><span id="rounds"></span></div><div><small>TIME</small><b id="time">0.0s</b></div></div>
+<nav>
+<button id="sound" title="Toggle sound" aria-label="Toggle sound" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path id="waves" d="M16 8q4 4 0 8m3-11q7 7 0 14"/></svg></button>
+<button id="help" title="How to play and session log" aria-label="How to play and session log">?</button>
+<button id="vr" class="gold"><svg viewBox="0 0 24 24"><path d="M2 8q0-2 2-2h16q2 0 2 2v8q0 2-2 2h-4l-3-3h-2l-3 3H4q-2 0-2-2Z"/><path d="M6 11h2m8 0h2"/></svg>Enter VR</button>
+</nav>
+</header>
+<div id="aim"></div><div id="toast" role="status"></div>
+<div id="dial" hidden><div id="arm"></div><span>CRANK</span></div>
+<footer>
+<div class="chooser"><small>WEAPON</small><div id="modes"><button aria-pressed="true">Revolver</button><button>Quick shot</button><button>Gatling</button></div></div>
+<div class="prompt"><div id="status">Pull the hammer</div><div id="keys"></div></div>
+<div class="tools"><button id="reset" title="Restart round (R)" aria-label="Restart round"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1.5 7M4 4v6h6"/></svg></button><button id="log" title="Session log" aria-label="Session log"><svg viewBox="0 0 24 24"><path d="M6 20v-6m6 6V5m6 15V9"/></svg></button></div>
+</footer>
+</div>
+<dialog id="panel" aria-labelledby="heading"><button id="close" aria-label="Close">×</button><small id="eyebrow">RANGE GUIDE</small><h1 id="heading">How to play</h1><div id="body"></div></dialog>
+<noscript>Enable JavaScript to play Dust &amp; Brass.</noscript>
+<script src="game.js"></script>
+</body></html>

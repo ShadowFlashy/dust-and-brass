@@ -1,0 +1,368 @@
+import * as T from 'three'
+import {Round, names, order, radiusOnPlate} from './rules.js'
+import {readPad, crankAngle} from './controls.js'
+import {group,ball,card,revolver,gatling} from './art.js'
+import {makeRange} from './range.js'
+import * as sound from './sound.js'
+
+const $=id=>document.getElementById(id)
+const view=$('view'), panel=$('panel')
+const renderer=new T.WebGLRenderer({canvas:view,antialias:true,alpha:false})
+renderer.xr.enabled=true
+renderer.xr.setReferenceSpaceType('local')
+renderer.shadowMap.enabled=true
+renderer.shadowMap.type=T.PCFSoftShadowMap
+renderer.shadowMap.autoUpdate=false
+renderer.shadowMap.needsUpdate=true
+const scene=new T.Scene()
+scene.fog=new T.FogExp2(0xffc68c,.023)
+const camera=new T.PerspectiveCamera(54,1,.025,200)
+const world=group(scene)
+const {plates,wheel}=makeRange(world)
+const {gun,hammer,cylinder}=revolver(world)
+const {rig,rotor,crank}=gatling(world)
+const dot=ball(world,new T.MeshBasicMaterial({color:0x9fffff}),0,0,0,.03,undefined,undefined,1)
+const grip=ball(world,new T.MeshBasicMaterial({color:0xffe6a1}),0,0,0,.03,undefined,undefined,1)
+const flash=ball(world,new T.MeshBasicMaterial({color:0xffed94}),0,0,0,.05)
+for(const m of [dot,grip,flash]) m.castShadow=m.visible=false
+const board=card(world,0,3.54,-6.45,5.9,1.08)
+const aim=new T.Raycaster(), point=new T.Vector2()
+const modes=[...$('modes').children]
+const records=[]
+let vr=false, align=true, round=new Round(), toastUntil=0, fired=-1000
+let lastTrigger=false, lastLeft=false, lastSwitch=false, lastBoard='', drag=false
+let feedback='', activeSource, endLabel=''
+const now=()=>performance.now()
+
+function resize(){
+  if(vr) return
+  renderer.setPixelRatio(Math.min(1.7,devicePixelRatio))
+  renderer.setSize(innerWidth,innerHeight,false)
+  camera.aspect=innerWidth/innerHeight
+  camera.fov=54
+  camera.position.set(0,1.6,Math.max(0,8.9/camera.aspect-6))
+  camera.rotation.set(-.022,0,0)
+  camera.updateProjectionMatrix()
+  camera.updateMatrixWorld()
+  renderer.shadowMap.needsUpdate=true
+}
+resize()
+addEventListener('resize',resize)
+function message(text){
+  feedback=text
+  $('toast').textContent=text
+  toastUntil=now()+850
+}
+function pulse(strength,duration){
+  const actuator=activeSource?.gamepad?.hapticActuators?.[0]
+  actuator?.pulse?.(strength,duration)?.catch(()=>{})
+}
+function updateLabels(){
+  $('score').textContent=String(round.score).padStart(3,'0')
+  $('rounds').innerHTML=order.map((_,i)=>'<i class="'+(i<round.shots.length?'used':'')+'"></i>').join('')
+  $('rounds').setAttribute('aria-label',(6-round.shots.length)+' shots remaining')
+  $('status').textContent=round.done?'Round complete':round.mode===2?'Turn the crank':
+    round.mode===1?'Aim for the gold ring':round.cocked?'Hammer locked':'Pull the hammer'
+  $('keys').innerHTML=round.done?'<kbd>R</kbd> Play again':round.mode===2?
+    '<kbd>Click</kbd> Set aim <kbd>Drag</kbd> Turn dial':round.mode===1?
+    '<kbd>Mouse</kbd> Aim <kbd>Click</kbd> Fire':
+    '<kbd>Space</kbd> Cock <kbd>Click</kbd> Fire'
+  if(matchMedia('(pointer:coarse)').matches && !round.done)
+    $('keys').textContent=['First tap cocks • Tap target to fire','Tap a target to fire','Tap to aim • Drag around dial'][round.mode]
+  for(const [i,p] of plates.entries()) p.marker.visible=round.target===i
+}
+function reset(mode=round.mode){
+  round=new Round(mode)
+  drag=false
+  fired=-1000
+  feedback=endLabel=$('toast').textContent=''
+  rig.visible=mode===2
+  gun.visible=!rig.visible
+  $('dial').hidden=!rig.visible
+  modes.forEach((b,i)=>b.setAttribute('aria-pressed',mode===i))
+  panel.close()
+  updateLabels()
+}
+function cock(amount){
+  if(round.thumb(amount,now())){
+    sound.click()
+    pulse(.18,45)
+    updateLabels()
+  }
+}
+function fire(){
+  if(round.done) return
+  const p=plates[round.target]
+  const radius=radiusOnPlate(aim.ray.origin,aim.ray.direction,p)
+  const result=round.pull(radius,now())
+  if(result==='dry'){
+    sound.dry()
+    pulse(.08,29)
+    message('Cock the hammer first')
+    return
+  }
+  fired=now()
+  sound.shot(result)
+  pulse(.46,65)
+  message(result===15?'Bullseye  +15':result? 'Hit  +10':'Miss')
+  flash.position.set(0,0,rig.visible?-.68:-.32)
+  flash.position.applyQuaternion((rig.visible?rig:gun).quaternion).add((rig.visible?rig:gun).position)
+  updateLabels()
+  if(round.done){
+    const row={input:vr?'VR':'Desktop',mode:names[round.mode],hits:round.hits,score:round.score,
+      early:round.errors,ms:Math.round(round.elapsed(now())),shots:round.shots.map(s=>s.points).join(' ')}
+    records.push(row)
+    endLabel=names[round.mode]+'   •   '+round.hits+'/6 hits   •   '+round.score+' pts   •   '+(row.ms/1000).toFixed(1)+'s'
+    if(!vr) results()
+  }
+}
+
+// Desktop rehearsal uses the same ray test and game state as the headset.
+function desktopRay(){
+  aim.setFromCamera(point,camera)
+  const shift=Math.min(1,camera.aspect/.98)
+  const held=rig.visible?rig:gun
+  held.position.copy(camera.position).add(rig.visible?new T.Vector3(.19*shift,-.284,-.69):new T.Vector3(.196*shift,-.144,-.346))
+  held.quaternion.setFromUnitVectors(new T.Vector3(0,0,-1),aim.ray.at(6,new T.Vector3()).sub(held.position).normalize())
+}
+function moveAim(e) {
+  point.set(2*e.clientX/innerWidth-1,1-2*e.clientY/innerHeight)
+  $('aim').style.left=e.clientX+'px'
+  $('aim').style.top=e.clientY+'px'
+  desktopRay()
+}
+view.onpointermove=e=>{if(!vr && !drag && !rig.visible) moveAim(e)}
+view.oncontextmenu=e=>e.preventDefault()
+view.onpointerdown=e=>{
+  if(vr || panel.open || drag) return
+  sound.unlock()
+  moveAim(e)
+  if(round.done){results();return}
+  if(rig.visible) {message('Drag around the dial');return}
+  if(e.button===2 || (e.pointerType!=='mouse' && !round.cocked && round.mode===0)){
+    cock(1)
+    cock(0)
+  } else if(e.button===0) fire()
+}
+const dial=$('dial')
+function dragCrank(e){
+  if(!drag) return
+  const b=dial.getBoundingClientRect()
+  const x=e.clientX-b.left-b.width/2, y=e.clientY-b.top-b.height/2
+  round.crank(Math.hypot(x,y)<b.width*.15?null:Math.atan2(x,-y),now(),fire)
+}
+dial.onpointerdown=e=>{
+  sound.unlock()
+  dial.setPointerCapture(e.pointerId)
+  drag=true
+  dragCrank(e)
+}
+dial.onpointermove=dragCrank
+dial.onlostpointercapture=()=>{drag=false;round.crank(null,now(),fire)}
+addEventListener('keydown',e=>{
+  if(vr || e.repeat || panel.open) return
+  if(e.code==='Space'){e.preventDefault();sound.unlock();cock(1)}
+  if(e.code==='KeyR') reset()
+  if(['Digit1','Digit2','Digit3'].includes(e.code)) reset(Number(e.code.slice(-1))-1)
+  if(e.code==='KeyH') guide()
+})
+addEventListener('keyup',e=>{if(e.code==='Space' && !vr)cock(0)})
+addEventListener('blur',()=>{if(!vr)cock(0)})
+modes.forEach((b,i)=>b.onclick=()=>{if(i!==round.mode)reset(i)})
+$('reset').onclick=()=>reset()
+$('sound').onclick=()=>{
+  sound.unlock()
+  const on=sound.toggle()
+  $('waves').setAttribute('d',on?'M16 8q4 4 0 8m3-11q7 7 0 14':'M16 9l6 6m-6 0 6-6')
+  $('sound').setAttribute('aria-pressed',on)
+}
+
+// Align the stationary range once to the first headset pose. The camera
+// then follows the headset alone. All aim calculations use range coordinates.
+function setPose(frame,space,object) {
+  const pose=space && frame.getPose(space,renderer.xr.getReferenceSpace())
+  if(!pose) return false
+  const {position,orientation}=pose.transform
+  object.position.copy(position)
+  world.worldToLocal(object.position)
+  object.quaternion.copy(world.quaternion).invert().multiply(new T.Quaternion().copy(orientation))
+  return true
+}
+function headset(frame,t){
+  const session=frame.session, ref=renderer.xr.getReferenceSpace()
+  const head=frame.getViewerPose(ref)
+  if(!head || session.visibilityState!=='visible'){
+    gun.visible=rig.visible=grip.visible=dot.visible=false
+    round.crank(null,t,fire)
+    lastTrigger=lastLeft=true
+    return
+  }
+  if(align) {
+    const {position,orientation}=head.transform
+    const yaw=new T.Euler().setFromQuaternion(new T.Quaternion().copy(orientation),'YXZ').y
+    world.rotation.y=yaw
+    world.position.copy(position)
+    world.position.y-=1.6
+    world.updateMatrixWorld(true)
+    renderer.shadowMap.needsUpdate=true
+    align=false
+  }
+  const sources=Array.from(session.inputSources)
+  const left=sources.find(s=>s.handedness==='left'), right=sources.find(s=>s.handedness==='right')
+  activeSource=right
+  const l=readPad(left?.gamepad), r=readPad(right?.gamepad)
+  const change=Math.abs(l.switchAxis)>.78
+  if(change && !lastSwitch) reset((round.mode+(l.switchAxis>0?1:2))%3)
+  if(round.done && l.trigger && !lastLeft) reset()
+  lastLeft=l.trigger
+  lastSwitch=change
+  const mounted=round.mode===2
+  const source=mounted?left:right
+  const valid=setPose(frame,source?.targetRaySpace,gun)
+  gun.visible=valid && !mounted
+  rig.visible=valid && mounted
+  grip.visible=mounted && setPose(frame,right?.gripSpace??right?.targetRaySpace,grip)
+  dot.visible=false
+  if(!valid) {
+    round.crank(null,t,fire)
+    lastTrigger=true
+    paintBoard('Point the '+(mounted?'left':'right')+' controller at the range',t)
+    return
+  }
+  aim.ray.origin.copy(gun.position)
+  aim.ray.direction.set(0,0,-1).applyQuaternion(gun.quaternion)
+  const plate=plates[round.target]
+  if(plate && aim.ray.direction.z<-.1){
+    const d=(plate.z+.07-gun.position.z)/aim.ray.direction.z
+    if(d>0){
+      aim.ray.at(d,dot.position)
+      dot.visible=true
+    }
+  }
+  let hint
+  if(mounted){
+    // Aim from the left ray. Keep the hub within reach of the right hand.
+    rig.position.set(0,1.27,-.37)
+    const target=aim.ray.at(6,new T.Vector3())
+    rig.quaternion.setFromUnitVectors(new T.Vector3(0,0,-1),target.sub(rig.position).normalize())
+    const local=grip.position.clone().sub(rig.position).applyQuaternion(rig.quaternion.clone().invert()).sub(crank.position)
+    const a=crankAngle(local,r.squeeze && grip.visible,round.angle,round.previous!==null)
+    round.crank(a,t,fire)
+    hint=a===null?'Aim left • Grip the crank with your right hand':'Keep gripping • Turn in a circle'
+    grip.material.color.setHex(a===null?0xffe6a1:0x59efcb)
+  } else {
+    cock(r.pull)
+    if(r.trigger && !lastTrigger) fire()
+    hint=round.mode===1?'Point right • Press trigger':round.cocked?'Locked • Press right trigger':'Pull right stick down • Then press trigger'
+  }
+  lastTrigger=r.trigger
+  paintBoard(hint,t)
+}
+function paintBoard(hint,t) {
+  const line=round.done?endLabel:names[round.mode]+'    /    '+round.score+' pts    /    '+(6-round.shots.length)+' left'
+  const note=round.done?'Left trigger to replay':feedback || hint
+  if(lastBoard===line+note) return
+  lastBoard=line+note
+  board.paint((c,w,h)=>{
+    c.fillStyle='#302018';c.fillRect(0,0,w,h)
+    c.strokeStyle='#e7ae54';c.lineWidth=5;c.strokeRect(7,7,w-14,h-14)
+    c.textAlign='center'
+    c.fillStyle='#ffeaca';c.font='700 54px Barlow, sans-serif';c.fillText(line,w/2,65,w-42)
+    c.fillStyle='#ffcb6e';c.font='700 45px Barlow, sans-serif';c.fillText(note,w/2,124,w-42)
+    c.fillStyle='#f9ddad';c.font='700 28px Barlow, sans-serif';c.fillText('LEFT STICK  ◀   CHANGE MODE   ▶',w/2,164,w-42)
+  })
+}
+$('vr').onclick=async()=>{
+  sound.unlock()
+  let session
+  try {
+    if(!navigator.xr) throw Error('This browser does not expose WebXR.')
+    session=await navigator.xr.requestSession('immersive-vr')
+    session.addEventListener('end',()=>{
+      vr=false
+      const finished=round.done
+      activeSource=null
+      world.position.set(0,0,0)
+      world.rotation.y=0
+      dot.visible=grip.visible=board.visible=false
+      resize()
+      reset()
+      if(finished) log()
+    })
+    await renderer.xr.setSession(session)
+    align=vr=true
+    lastTrigger=lastLeft=lastSwitch=true
+    board.visible=true
+    reset()
+  } catch(e) {
+    if(session) await session.end().catch(()=>{})
+    dialog('HEADSET SETUP','VR unavailable','<p>Start SteamVR with both controllers on. Check that SteamVR is your active OpenXR runtime, then open the HTTPS page or localhost in a WebXR browser and try again.</p><p id="reason"></p><nav><button id="practice" class="gold">Play on desktop</button></nav>')
+    $('reason').textContent=e.message
+    $('practice').onclick=()=>panel.close()
+  }
+}
+function dialog(label,title,body) {
+  $('eyebrow').textContent=label
+  $('heading').textContent=title
+  $('body').innerHTML=body
+  if(!panel.open)panel.showModal()
+}
+function guide(){
+  dialog('RANGE GUIDE','How to play',`
+    <p>Aim at the <b>gold ring</b>. It moves after every shot. You have six rounds. A hit earns 10 points, a bullseye 15. A premature trigger pull costs time, no ammo.</p>
+    <p><b>Revolver</b> · Pull the right thumbstick down or press A to cock. Release, aim with the right controller and squeeze the trigger. On desktop use Space or right-click, then left-click. On touch, tap twice.</p>
+    <p><b>Quick shot</b> · Same range, trigger only.</p>
+    <p><b>Gatling</b> · Aim with your left controller. Squeeze the right grip near the handle and circle around the axle. On desktop, click to lock aim and drag around the crank dial. Re-aim between turns.</p>
+    <p>Choose a mode before entering VR. In VR flick the left stick sideways to switch. Left trigger replays a finished round. Switching resets the round. Face forwards when entering.</p>
+    <nav><button id="resume" class="gold">Back to range</button><button id="showLog">Session log</button></nav>`)
+  $('resume').onclick=()=>panel.close()
+  $('showLog').onclick=log
+}
+function results(){
+  dialog('ROUND COMPLETE',round.score+' / 90 points',`
+    <p>${endLabel}</p><p>Early trigger pulls: ${round.errors}<br>Bullseyes: ${round.shots.filter(s=>s.points===15).length}</p>
+    <nav><button id="again" class="gold">Play again</button><button id="showLog">Session log</button></nav>`)
+  $('again').onclick=()=>reset()
+  $('showLog').onclick=log
+}
+function log(){
+  dialog('THIS TAB ONLY','Session log',`
+    ${records.length?'<table><thead><tr><th>Input</th><th>Mode</th><th>Hits</th><th>Early</th><th>Time</th></tr></thead><tbody>'+
+    records.map(r=>`<tr><td>${r.input}</td><td>${r.mode}</td><td>${r.hits}/6</td><td>${r.early}</td><td>${(r.ms/1000).toFixed(1)}s</td></tr>`).join('')+'</tbody></table>':'<p>Complete a six-shot round to see results here.</p>'}
+    <p>The clock starts at the first full cock, trigger pull or crank movement. Only finished rounds are kept. Download before refreshing or closing this tab.</p>
+    <nav>${records.length?'<button id="save" class="gold">Download CSV</button>':''}<button id="back">Back to range</button></nav>`)
+  $('back').onclick=()=>round.done?reset():panel.close()
+  if(records.length) $('save').onclick=()=>{
+    const csv=['input,mode,hits,score,early_pulls,duration_ms,shot_points',...records.map(r=>Object.values(r).join(','))].join('\r\n')
+    const a=document.createElement('a')
+    a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}))
+    a.download='dust-and-brass.csv'
+    a.click()
+    setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+  }
+}
+$('help').onclick=guide
+$('log').onclick=log
+$('close').onclick=()=>panel.close()
+board.visible=false
+reset()
+renderer.setAnimationLoop((_,frame)=>{
+  const t=now()
+  if(t>toastUntil && feedback) feedback=$('toast').textContent=''
+  if(vr && frame) headset(frame,t)
+  else if(!vr) desktopRay()
+  wheel.rotation.z=t*.00024
+  if(!round.done) plates[round.target].arrow.position.y=.81+.047*Math.sin(t*.004)
+  const kick=Math.max(0,1-(t-fired)/175)
+  flash.visible=t-fired<60
+  gun.rotateX(kick*.14)
+  hammer.rotation.x=round.hammer*.98
+  cylinder.rotation.z=(round.shots.length+round.hammer)*Math.PI/3
+  rotor.rotation.z=crank.rotation.x=round.angle
+  if(!vr) {
+    if(rig.visible) $('arm').style.transform='rotate('+round.angle+'rad)'
+    const clock=(round.elapsed(t)/1000).toFixed(1)+'s'
+    if($('time').textContent!==clock) $('time').textContent=clock
+  }
+  renderer.render(scene,camera)
+})

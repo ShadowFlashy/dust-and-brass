@@ -1,0 +1,17 @@
+*
+!.gitignore
+!.nojekyll
+!index.html
+!style.css
+!game.js
+!README.md
+!package.json
+!package-lock.json
+!src/
+!src/**
+!assets/
+!assets/**
+!tests/
+!tests/rules.test.js
+!serve.js
+!Play locally.cmd
