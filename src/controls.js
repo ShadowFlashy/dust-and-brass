@@ -37,3 +37,25 @@ export class ThumbMotion {
     }
   }
 }
+
+// The butt hand closes the distance between controllers, then returns.
+// Discard a stroke if the support hand slips or tracking is lost.
+export class LeverCycle{
+  reset(){this.origin=null;this.travel=0;this.forward=false}
+  constructor(){this.reset()}
+  sample(rear,front,held){
+    if(!held){this.reset();return}
+    const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
+    const span=distance(front,rear)
+    if(!this.origin){
+      if(span<.19 || span>.52)return
+      this.origin={x:front.x,y:front.y,z:front.z}
+      this.span=span
+      return 'grip'
+    }
+    if(distance(this.origin,front)>.13){this.reset();return 'slip'}
+    this.travel=Math.min(1,Math.max(0,(this.span-span)/.10))
+    if(this.travel>=.96 && !this.forward){this.forward=true;return 'out'}
+    if(this.forward && this.travel<.25){this.forward=false;this.travel=0;return 'ready'}
+  }
+}

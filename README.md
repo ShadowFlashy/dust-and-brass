@@ -4,23 +4,32 @@
 
 ![The Western range with four cans and five swinging targets](assets/range.png)
 
-**Sandbox** starts in free play. Shoot any can or plate. Plates swing back and cans return after a short flight. Revolver opens its cylinder after six shots. To reload early after at least one shot, press the free-hand trigger. Grip the glowing loader below with that hand and bring it near the highlighted cylinder until it snaps in. Release to return a dropped loader. On desktop use E to open, then E to refill, or use the reload button. Quick shot and Gatling refill automatically.
+## One range, four events
 
-**Study** keeps the order and targets fixed. Shoot the plate with the gold ring. The ring moves after every shot, even a miss. A hit scores 10, a bullseye 15. A perfect round scores 90. Choose Sandbox or Study before entering VR.
+Aim at a hanging sign and pull the trigger or click it. In VR you can also touch the four buttons on your left. Select an event again to restart. The player stays in the same place.
+
+- **Sandbox** gives you unlimited time to ring the plates and knock cans off barrels. Look down at the bench for the two revolvers and the lever rifle. The Gatling sits to your right on a tripod.
+- **Study** sends you through six shots in a fixed order. The gold ring moves on each shot, including misses. A hit scores 10, a bullseye 15. Use Revolver and Quick shot to compare the extra thumb movement. Reloading is disabled.
+- **Tin Rush** gives you 30 seconds to hit cans. Consecutive hits raise the multiplier up to 3×. A miss breaks the streak.
+- **Duel** puts you up against a wooden outlaw for five bouts. Start with your aiming hand at your hip, or your pointer in the lower third. Hold low until the bell and **DRAW!** cue. Hit the chest before the time runs out. An early raise loses a bout. The window gets shorter each time. This event uses Quick shot.
 
 ## Start in VR
 
-Use a WebXR browser on the PC connected to your headset. For Valve Index, start SteamVR with both controllers, verify SteamVR is the active OpenXR runtime, face forward and press **Enter VR** on the page. The environment is aligned once to your starting pose. Exit and re-enter to recenter. Some browser and runtime combinations do not expose immersive VR. The desktop mode remains available.
+Use a WebXR browser on the PC connected to your headset. For Valve Index, start SteamVR with both controllers, verify that SteamVR is the active OpenXR runtime, face forward and press **Enter VR**. Exit and re-enter to recenter. Browser and runtime support varies. The **?** menu offers left-handed play and a vibration toggle before entering VR.
 
-| Mode | VR controls | Mouse or touch |
+In Sandbox, squeeze near a grip on the bench to pick up a prop. Squeeze over its spot to return it. Pull the aiming stick down to draw the starting revolver directly. Flick the support stick sideways to switch modes, or press its trigger after a round to replay. Switching resets the round. The Gatling always uses the left hand to aim and right hand to crank.
+
+| Mode | VR controls | Desktop controls |
 | --- | --- | --- |
-| Revolver | Pull the right stick down, let it return to centre, aim the cyan dot and press the right trigger. The lower trackpad or first face button can also cock if mapped. | Space or right-click cocks, left-click fires. On a touchscreen use one tap to cock, then tap the target. |
-| Quick shot | Aim right and press the right trigger. | Click or tap the target. |
-| Gatling | Aim with the left controller. Bring the right-hand marker to the wood handle, hold the right grip and circle in the vertical plane beside the gun. Each 60° of net rotation fires once. | Click or tap to lock aim. Drag around the dial. Release and set a new aim between shots. |
+| 1 · Top-break revolver | Pull the aiming stick down to lock the hammer. Release, aim the cyan dot and press the trigger. | Space or right-click to cock, then click to fire. |
+| 2 · Quick shot | Aim and press the trigger. | Click. |
+| 3 · Gatling | Aim left. Grip the wood handle with the right hand and circle the axle. Each 36° of net rotation fires once. | Click to set aim, then drag around the crank dial. |
+| 4 · Lever rifle | Grip the front marker with your support hand. Keep it steady. Push the trigger hand towards it about 10 cm, return and press the trigger. | Press and release Space before each click. |
+| 5 · Gate revolver | Cock and fire as in mode 1. Its frame stays closed while you load through the side gate. | Space, then click. |
 
-For a left-handed revolver, select **?** and tick the left-hand option before entering VR. This swaps Revolver and Quick shot hands. Gatling always uses the left controller to aim and the right to crank.
+After a shot the support trigger opens a revolver early. An empty revolver opens automatically. Grip the glowing loader and bring it to the highlighted socket. The top break takes a full refill. The gate takes one round per grab. For the Gatling, grip and lift the empty 12-round stick, release, then grip the spare on the right and place it in the feed. On desktop use **E** to open or remove and **E** to insert. Quick shot and the lever rifle have unlimited reserve ammunition.
 
-In VR, flick the support stick sideways to change modes and use the support trigger to replay after six shots (left by default, right if swapped). On desktop choose a mode or press 1, 2 or 3. R restarts and H shows help. Changing modes resets the current round.
+**B** looks down at the bench in Sandbox. Click a prop to equip it. **I** opens the model viewer. Drag to rotate, scroll to zoom, or pause and scrub the animation. **1–5** change modes, **R** restarts and **H** opens help.
 
 ## Session log
 
@@ -38,13 +47,16 @@ Compare the [normal scene](https://shadowflashy.github.io/dust-and-brass/?profil
 
 Use Node.js 22 and npm. Run `npm ci`, then `npm test` and `npm run build` after source edits. Commit the rebuilt `game.js` alongside the source. GitHub Pages serves the root of main.
 
-- [rules.js](src/rules.js) handles the hammer latch, rotation, ray intersection and scoring.
-- [sandbox.js](src/sandbox.js) handles moving plates, can flight and the two-handed reload.
-- [controls.js](src/controls.js) maps WebXR controller values and checks crank grip distance.
-- [main.js](src/main.js) connects desktop input and XR poses to the same rules, then updates the scene, scoreboard and CSV.
-- [art.js](src/art.js) and [range.js](src/range.js) build the scene from geometry. [surfaces.js](src/surfaces.js) loads material maps and draws the weathering, labels, target paint and foliage. [sound.js](src/sound.js) creates brief effects with Web Audio.
+- [rules.js](src/rules.js) handles the hammer latch, rotation, ray intersection and scoring. [challenges.js](src/challenges.js) keeps the minigame state separate from Study.
+- [sandbox.js](src/sandbox.js) handles the moving targets and two revolver reloads. [workbench.js](src/workbench.js) handles pickup and the stick magazine.
+- [controls.js](src/controls.js) maps WebXR controller values and checks crank and lever movements. [main.js](src/main.js) connects desktop input and XR poses to the same rules and session log.
+- [art.js](src/art.js) builds the articulated props. [inspect.js](src/inspect.js) previews copies with their own camera. [surfaces.js](src/surfaces.js) handles textures and [sound.js](src/sound.js) plays the [CC0 recordings from Freesound](assets/Recordings.md).
 
-The interaction models thumb intent from controls. It does not measure a skeletal thumb joint. Haptics are optional. Automated tests cover the rules. Real controller mapping, reach and comfort need to be evaluated on the target headset.
+The controller inputs represent thumb intent. The game has no skeletal thumb tracking. Tests include desktop play and a stereo session with simulated controllers using [IWER](https://meta-quest.github.io/immersive-web-emulation-runtime/getting-started.html). Physical mapping, reach, comfort and vibration depend on the target hardware.
+
+## References and credits
+
+The models are original game art. Their visible forms draw on the [Smith & Wesson Schofield](https://www.outdoorlife.com/guns/smith-wesson-schofield-revolver/), [Colt Model 1873](https://collections.museumsvictoria.com.au/items/817535), [Winchester Model 1866](https://www.metmuseum.org/art/collection/search/904559), [a museum Gatling](https://www.rmg.co.uk/collections/objects/rmgc-object-2603) and [a tripod-mounted 1874 reproduction](https://www.rockislandauction.com/detail/4093/3097/anderson-guncraft-model-1874-gatling-gun-with-tripod). The motions, capacities, loading shortcuts and reach tolerances serve the game. Internal mechanics and exact dimensions are outside the simulation.
 
 Developed with assistance from OpenAI Codex. The Western scene uses [Three.js](assets/Three-LICENSE.txt) and [Barlow Condensed](assets/Barlow-LICENSE.txt). [Rye](assets/Rye-LICENSE.txt) is included with the project.
 

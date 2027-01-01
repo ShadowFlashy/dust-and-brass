@@ -30,41 +30,44 @@ export function makeSandbox(world,plates,gun,cylinder){
   })
   const objects=[...cans,...plates]
   const loader=group(world)
-  rod(loader,ink,0,0,0,.054,.03,'z')
-  for(let i=0;i<6;i++)rod(loader,brass,.036*Math.sin(i*Math.PI/3),.036*Math.cos(i*Math.PI/3),-.006,.015,.066,'z')
+  rod(loader,ink,0,0,0,.033,.02,'z')
+  for(let i=0;i<6;i++)rod(loader,brass,.02*Math.sin(i*Math.PI/3),.02*Math.cos(i*Math.PI/3),-.016,.008,.043,'z')
   batch(loader,false)
   const outline=new T.MeshBasicMaterial({color:0x68f9ec})
-  const halo=shape(loader,new T.TorusGeometry(.065,.004,6,32),outline,0,0,.036)
+  const halo=shape(loader,new T.TorusGeometry(.048,.002,6,32),outline,0,0,.036)
   const socket=shape(cylinder,new T.TorusGeometry(.044,.002,6,32),outline,0,0,.044)
   socket.castShadow=halo.castShadow=false
-  const hinge=rod(gun,brass,0,-.05,-.055,.009,.1,'x')
-  hinge.castShadow=false
-  for(let i=0;i<6;i++){
-    const hole=rod(cylinder,0x161511,.02*Math.sin(i*Math.PI/3),.02*Math.cos(i*Math.PI/3),.032,.008,.003,'z',18)
-    hole.castShadow=false
-    hole.name='chamber'
+  const cartridge=group(world)
+  rod(cartridge,brass,0,0,0,.009,.042,'z',24)
+  rod(cartridge,ink,0,0,-.024,.008,.012,'z',18,.003)
+  batch(cartridge,false)
+  const tip=shape(cartridge,new T.TorusGeometry(.025,.002,6,24),outline,0,0,.022)
+  const portRing=shape(world,new T.TorusGeometry(.027,.002,6,28),outline,0,0,0)
+  tip.castShadow=portRing.castShadow=false
+  let carrying=false,gateMode=false,waitRelease=false
+  function aimSocket(port){
+    portRing.position.copy(world.worldToLocal(port.getWorldPosition(new T.Vector3())))
+    portRing.position.z+=.012
   }
-  let carrying=false
   function reset(free){
     rack.visible=free
-    carrying=loader.visible=socket.visible=hinge.visible=false
+    waitRelease=carrying=loader.visible=socket.visible=cartridge.visible=portRing.visible=false
     cylinder.position.x=0
-    for(const child of cylinder.children) if(child.name==='chamber')child.visible=false
     for(const item of objects){
       item.hit=null
       item.face.rotation.set(0,0,0)
       item.face.position.set(item.x,item.y,item.z)
     }
   }
-  function find(ray){
+  function find(ray,cansOnly=false){
     for(const item of objects){
-      if(item.hit!==null) continue
+      if(item.hit!==null || (cansOnly && !item.can)) continue
       const radius=radiusOnPlate(ray.origin,ray.direction,item)
       if(radius<=1) return {item,radius:item.can ? .5 : radius}
     }
     return {radius:Infinity}
   }
-  function animate(t,open,leftHanded,vr){
+  function animate(t,open,leftHanded,vr,gate){
     for(const item of objects){
       if(item.hit===null)continue
       const s=(t-item.hit)/1000
@@ -80,27 +83,33 @@ export function makeSandbox(world,plates,gun,cylinder){
       }
     }
     const sign=leftHanded?1:-1
-    cylinder.position.x=open ? .106*sign : 0
-    hinge.position.x=.053*sign
-    for(const child of cylinder.children) if(child.name==='chamber')child.visible=open
-    hinge.visible=socket.visible=open
-    loader.visible=open && vr
+    gateMode=!!gate
+    socket.visible=open && !gateMode
+    loader.visible=open && vr && !gateMode
+    portRing.visible=open && gateMode
+    cartridge.visible=portRing.visible && vr
+    if(portRing.visible)aimSocket(gate)
+    if(!carrying)cartridge.position.set(sign*.28,1.235,-.33)
     if(!open)carrying=false
     if(!carrying)loader.position.set(sign*.32,1.26,-.38)
   }
   function reloadHand(grip,held,finish){
-    if(!grip.visible || !held) carrying=false
-    const near=grip.position.distanceTo(loader.position)<.135
+    const item=gateMode?cartridge:loader
+    if(!grip.visible || !held)carrying=waitRelease=false
+    if(waitRelease)return 'Release the grip for the next round'
+    const near=grip.position.distanceTo(item.position)<.135
     if(held && near && grip.visible) carrying=true
     grip.material.color.setHex(near?0x68f9ec:0xffe6a1)
-    if(!carrying)return 'Grip the glowing loader below with your free hand'
-    loader.position.copy(grip.position)
-    const socketPos=cylinder.position.clone().applyQuaternion(gun.quaternion).add(gun.position)
-    if(loader.position.distanceTo(socketPos)<.115) {
+    if(!carrying)return gateMode?'Grip one cartridge with your free hand':'Grip the glowing loader below with your free hand'
+    item.position.copy(grip.position)
+    const socketPos=gateMode?portRing.position:world.worldToLocal(socket.getWorldPosition(new T.Vector3()))
+    if(item.position.distanceTo(socketPos)<(gateMode?.088:.115)) {
+      carrying=false
+      waitRelease=gateMode
       finish()
       return 'Loaded'
     }
-    return 'Bring the loader to the open cylinder'
+    return gateMode?'Bring the cartridge to the side gate':'Bring the loader to the open cylinder'
   }
   return {reset,find,animate,reloadHand}
 }

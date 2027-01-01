@@ -1,38 +1,50 @@
-// Short synthesized sound effects. No samples or network requests.
-let audio
+// Preload local CC0 recordings. No sound is started before a user gesture.
+const clips={}
+for(const key of ['pistol','report','hammer','release','lever','insert','can','plate','bell','wind','crank']){
+  clips[key]=fetch('assets/'+key+'.mp3').then(r=>r.arrayBuffer()).catch(()=>null)
+}
+let audio,master
 export let audible=true
-export function unlock() {
-  if(!window.AudioContext) return
-  audio ??= new AudioContext()
-  if(audio.state==='suspended') audio.resume().catch(()=>{})
-}
-export function toggle(){audible=!audible;return audible}
-function tone(hz,seconds,volume,type='sine',delay=0){
-  if(!audio || !audible) return
-  const osc=audio.createOscillator(),gain=audio.createGain(),start=audio.currentTime+delay
-  osc.type=type
-  osc.frequency.value=hz
-  gain.gain.setValueAtTime(volume,start)
-  gain.gain.exponentialRampToValueAtTime(.0001,start+seconds)
-  osc.connect(gain).connect(audio.destination)
-  osc.start(start)
-  osc.stop(start+seconds)
-}
-export function click(){tone(640,.036,.055,'triangle');tone(1350,.048,.045,'triangle',.046)}
-export function dry(){tone(155,.08,.04,'square')}
-export function shot(points) {
-  if(!audio || !audible) return
-  const n=Math.floor(.15*audio.sampleRate)
-  const buffer=audio.createBuffer(1,n,audio.sampleRate)
-  const a=buffer.getChannelData(0)
-  for(let i=0;i<n;i++) a[i]=(Math.random()-.5)*Math.exp(-6*i/n)*.75
-  const src=audio.createBufferSource()
-  src.buffer=buffer
-  src.connect(audio.destination)
-  src.start()
-  tone(89,.21,.23,'triangle')
-  if(points){
-    tone(points===15?1240:950,.4,.06,'sine',.085)
-    tone(2063,.16,.03,'sine',.085)
+export function unlock(){
+  if(!window.AudioContext)return
+  if(!audio){
+    audio=new AudioContext()
+    master=audio.createGain()
+    master.gain.value=.64
+    const limiter=audio.createDynamicsCompressor()
+    master.connect(limiter).connect(audio.destination)
+    for(const key in clips)clips[key]=clips[key].then(data=>data?audio.decodeAudioData(data):null).catch(()=>null)
+    play('wind',.09,1,0,0,true)
   }
+  if(audio.state==='suspended')audio.resume().catch(()=>{})
+}
+export function toggle(){
+  audible=!audible
+  if(master)master.gain.setTargetAtTime(audible?.64:0,audio.currentTime,.015)
+  return audible
+}
+async function play(key,volume,rate=1,pan=0,delay=0,loop=false){
+  if(!audio || !audible)return
+  const buffer=await clips[key]
+  if(!buffer)return
+  const source=audio.createBufferSource(), gain=audio.createGain()
+  source.buffer=buffer
+  source.loop=loop
+  source.playbackRate.value=rate
+  gain.gain.value=volume
+  source.connect(gain)
+  const stereo=audio.createStereoPanner()
+  stereo.pan.value=Math.min(1,Math.max(-1,pan))
+  gain.connect(stereo).connect(master)
+  source.start(audio.currentTime+delay)
+}
+export const click=()=>play('hammer',.54,.9+Math.random()*.09)
+export const dry=()=>play('release',.32,1.22)
+export const bell=()=>play('bell',.43,.93)
+export const insert=()=>play('insert',.65,1.13)
+export const lever=()=>play('lever',.66,.86)
+export const crank=()=>play('crank',.26,1.15,.42)
+export function shot(points,mode=0,can=false,x=0){
+  play(mode===0?'pistol':'report',mode===2?.46:.67,(mode===3?.79:.96)+Math.random()*.085,mode===2?.22:0)
+  if(points)play(can?'can':'plate',.66,points===15?1.25:.98,x/5,.085)
 }

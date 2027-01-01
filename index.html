@@ -15,16 +15,25 @@
 <button id="vr" class="gold"><svg viewBox="0 0 24 24"><path d="M2 8q0-2 2-2h16q2 0 2 2v8q0 2-2 2h-4l-3-3h-2l-3 3H4q-2 0-2-2Z"/><path d="M6 11h2m8 0h2"/></svg>Enter VR</button>
 </nav>
 </header>
-<div id="play"><button id="free">Sandbox</button><button id="study">Study</button></div>
+<div id="play">Shoot a sign to start</div>
 <button id="reload" hidden>Reload &nbsp; E</button>
 <div id="aim"></div><div id="toast" role="status"></div>
 <div id="dial" hidden><div id="arm"></div><span>CRANK</span></div>
 <footer>
-<div class="chooser"><small>WEAPON</small><div id="modes"><button aria-pressed="true">Revolver</button><button>Quick shot</button><button>Gatling</button></div></div>
+<div class="chooser"><small>WEAPON</small><div id="modes"><button aria-pressed="true">Revolver</button><button>Quick shot</button><button>Gatling</button><button>Lever rifle</button><button>Gate revolver</button></div></div>
 <div class="prompt"><div id="status">Pull the hammer</div><div id="keys"></div></div>
-<div class="tools"><button id="reset" title="Restart round (R)" aria-label="Restart round"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1.5 7M4 4v6h6"/></svg></button><button id="log" title="Session log" aria-label="Session log"><svg viewBox="0 0 24 24"><path d="M6 20v-6m6 6V5m6 15V9"/></svg></button></div>
+<div class="tools"><button id="table" title="Choose from the table (B)">Bench</button><button id="inspect" title="Inspect moving models (I)">Inspect</button><button id="reset" title="Restart round (R)" aria-label="Restart round"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1.5 7M4 4v6h6"/></svg></button><button id="log" title="Session log" aria-label="Session log"><svg viewBox="0 0 24 24"><path d="M6 20v-6m6 6V5m6 15V9"/></svg></button></div>
 </footer>
 </div>
+<div id="rackbar" hidden><span>Click a weapon to pick it up</span><button id="standUp">Back to range &nbsp; ×</button></div>
+<section id="bench" hidden>
+  <div><small>MECHANICAL VIEW</small><h1 id="model"></h1></div>
+  <button id="leave">Back to range &nbsp; ×</button>
+  <div class="inspectBar"><strong id="motion"></strong><small>DRAG TO ROTATE &nbsp; / &nbsp; SCROLL TO ZOOM</small>
+    <input id="phase" type="range" min="0" max="1" step=".001" aria-label="Animation position">
+    <nav><button id="playMotion">Pause</button><button id="wide">Show tripod</button><button id="switchProp" class="gold">View Gatling</button></nav>
+  </div>
+</section>
 <dialog id="panel" aria-labelledby="heading"><button id="close" aria-label="Close">×</button><small id="eyebrow">RANGE GUIDE</small><h1 id="heading">How to play</h1><div id="body"></div></dialog>
 <noscript>Enable JavaScript to play Dust &amp; Brass.</noscript>
 <script src="game.js"></script>

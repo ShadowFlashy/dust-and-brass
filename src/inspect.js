@@ -1,0 +1,125 @@
+import * as T from 'three'
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
+import {revolver,gatling,rifle} from './art.js'
+
+// Inspection is a separate camera on copies of the game props. Its slow
+// demonstration loop never calls the game rules or writes a Study result.
+export function inspection(renderer,range){
+  const $=id=>document.getElementById(id)
+  const camera=new T.PerspectiveCamera(36,1,.005,35)
+  const orbit=new OrbitControls(camera,renderer.domElement)
+  orbit.enabled=false
+  orbit.enableDamping=true
+  orbit.minDistance=.12
+  orbit.maxDistance=5
+  let scene,pistol,gated,sideGate=false,mount,longGun,isRifle=false,showBig=false,active=false,playing=true,cycle=0,last=0,full=false
+  function build(){
+    scene=new T.Scene()
+    scene.background=new T.Color(0x282825)
+    scene.environment=range.environment
+    scene.environmentIntensity=1.1
+    scene.add(new T.HemisphereLight(0xffeed9,0xc3bbc5,1.3))
+    for(const [x,y,z,c] of [[-2,4,1,0xffddb4],[3,2,-3,0xe5f0ff],[-1,-1,-1,0xd1ad76]]){
+      const light=new T.DirectionalLight(c,1.9)
+      light.position.set(x,y,z)
+      scene.add(light)
+    }
+    pistol=revolver(scene)
+    gated=revolver(scene,true)
+    longGun=rifle(scene)
+    mount=gatling(scene)
+    mount.rack.visible=mount.spare.root.visible=false
+    mount.position(0,0)
+    mount.pointAt(new T.Vector3(0,1.2,-4))
+    mount.feet.traverse(m=>m.castShadow=false)
+  }
+  function frame(){
+    const aspect=innerWidth/innerHeight
+    const scale=Math.max(1,1.5/aspect)
+    if(showBig && full){
+      orbit.target.set(0,.5,-.13)
+      camera.position.set(2.56*scale,1.47,2.38*scale)
+    }else if(showBig){
+      orbit.target.set(0,1.27,-.18)
+      camera.position.set(1.18*scale,1.65,.53*scale)
+    }else if(isRifle){
+      orbit.target.set(0,-.11,-.16)
+      camera.position.set(-1.11*scale,.21,.46*scale)
+    }else{
+      orbit.target.set(0,-.064,-.105)
+      camera.position.set((sideGate?.47:-.47)*scale,.086,.141*scale)
+    }
+    orbit.update()
+  }
+  function setModel(mode){
+    sideGate=mode===4
+    isRifle=mode===3
+    const big=mode===2
+    showBig=big
+    cycle=0
+    full=false
+    longGun.gun.visible=isRifle
+    pistol.gun.visible=!big && !isRifle && !sideGate
+    gated.gun.visible=sideGate
+    mount.rig.visible=mount.fork.visible=mount.feet.visible=big
+    $('model').textContent=big?'Gatling':isRifle?'Lever rifle':sideGate?'Gate revolver':'Top break'
+    $('switchProp').textContent=big?'View rifle':isRifle?'View side gate':sideGate?'View top break':'View Gatling'
+    $('wide').hidden=!big
+    $('wide').textContent='Show tripod'
+    frame()
+  }
+  function toggle(mode){
+    active=!active
+    $('hud').hidden=active
+    $('bench').hidden=!active
+    orbit.enabled=active
+    renderer.domElement.style.cursor=active?'grab':'crosshair'
+    if(active){
+      if(!scene)build()
+      setModel(mode)
+      last=performance.now()
+    }
+  }
+  $('switchProp').onclick=()=>setModel(showBig?3:isRifle?4:sideGate?0:2)
+  $('wide').onclick=()=>{
+    full=!full
+    $('wide').textContent=full?'Close up':'Show tripod'
+    frame()
+  }
+  $('playMotion').onclick=()=>{
+    playing=!playing
+    $('playMotion').textContent=playing?'Pause':'Play'
+  }
+  $('phase').oninput=e=>{
+    cycle=Number(e.target.value)
+    playing=false
+    $('playMotion').textContent='Play'
+  }
+  $('leave').onclick=()=>toggle()
+  function draw(now){
+    if(playing)cycle=(cycle+(now-last)/(showBig?5000:6000))%1
+    last=now
+    $('phase').value=cycle
+    if(showBig){
+      mount.turn(cycle*2*Math.PI)
+      mount.magazine.count(12-Math.floor(cycle*10))
+      $('motion').textContent='Crank  /  rotating barrels and feed'
+    }else if(isRifle){
+      const swing=Math.sin(Math.PI*cycle)**2
+      longGun.pose(swing,cycle>.5 && cycle<.9?1:0,cycle>.9?1:0)
+      $('motion').textContent='Lever stroke  /  returning to aim'
+    }else{
+      const progress=(start,end)=>T.MathUtils.smoothstep(cycle,start,end)
+      const rise=progress(.05,.29)
+      const release=progress(.37,.415)
+      const swing=progress(.49,.65)-progress(.82,.98)
+      ;(sideGate?gated:pistol).pose(rise-release,rise*(1-progress(.7,.82)),swing,progress(.31,.38)-progress(.44,.49))
+      $('motion').textContent=cycle<.29?'Thumb pull  /  cylinder rotation':cycle<.49?'Trigger  /  hammer release':cycle<.82?(sideGate?'Loading gate':'Hinged frame'):'Closing the cylinder'
+    }
+    camera.aspect=innerWidth/innerHeight
+    camera.updateProjectionMatrix()
+    orbit.update()
+    renderer.render(scene,camera)
+  }
+  return {toggle,draw,get active(){return active}}
+}

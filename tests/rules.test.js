@@ -26,14 +26,18 @@ test('sandbox can reload partway and cannot fire with the cylinder open',()=>{
   assert.equal(r.pull(1,15),undefined)
   assert.equal(r.hits,7)
 })
-test('sandbox quick shot and crank can continue, while study stops after six',()=>{
-  for(const mode of [1,2]){
-    const r=new Round(mode,true)
-    for(let i=0;i<14;i++)r.pull(1,i)
-    assert.equal(r.hits,14)
-    assert.equal(r.shots.length,2)
-    assert.equal(r.done,false)
-  }
+test('Quick shot refills while Gatling requires a magazine change',()=>{
+  const q=new Round(1,true),g=new Round(2,true)
+  for(let i=0;i<14;i++){q.pull(1,i);g.pull(1,i)}
+  assert.equal(q.hits,14)
+  assert.equal(g.hits,12)
+  assert.ok(g.needsStick)
+  assert.ok(g.changeStick())
+  assert.equal(g.magazine,false)
+  assert.equal(g.pull(0,15),undefined)
+  assert.ok(g.changeStick())
+  assert.equal(g.pull(0,16),15)
+  assert.equal(g.ammo,11)
 })
 test('thumb motion measures angular change only on a sampled stroke',()=>{
   const m=new ThumbMotion(), forward={x:0,y:0,z:-1}, side={x:1,y:0,z:0}
@@ -76,15 +80,15 @@ test('ray intersection is independent of ray length, ignores backwards rays',()=
   assert.equal(radiusOnPlate(o,{x:1.5,y:2,z:-5},p),1)
   for(const z of [0,1]) assert.equal(radiusOnPlate(o,{x:1,y:2,z},p),Infinity)
 })
-test('one continuous revolution in either direction yields six shots',()=>{
+test('one continuous revolution in either direction yields ten shots',()=>{
   for(const direction of [1,-1]){
-    const r=new Round(2)
-    for(let i=0;i<=36;i++){
+    const r=new Round(2,true)
+    for(let i=0;i<=60;i++){
       const a=i*direction*step/6
       r.crank(Math.atan2(Math.sin(a),Math.cos(a)),i,()=>r.pull(0,i))
     }
-    assert.equal(r.hits,6)
-    assert.equal(r.score,90)
+    assert.equal(r.hits,10)
+    assert.equal(r.score,150)
   }
 })
 test('boundary crossing, wobble, release and lost tracking cannot create a shot',()=>{
@@ -104,4 +108,48 @@ test('grab requires proximity, grip and distance from axle',()=>{
   assert.equal(crankAngle(p,true,Math.PI,false),null)
   assert.equal(crankAngle({...p,y:0},true,0,true),null)
   assert.equal(crankAngle({...p,x:.3},true,0,true),null)
+})
+import {Challenge} from '../src/challenges.js'
+import {LeverCycle} from '../src/controls.js'
+test('a gate revolver reloads one cartridge per visit',()=>{
+ const g=new Round(4,true)
+ for(let i=0;i<6;i++){g.thumb(1,1);g.thumb(0,2);g.pull(0,3)}
+ assert.ok(g.openCylinder())
+ for(let i=0;i<5;i++){g.load();assert.ok(g.open)}
+ g.load()
+ assert.equal(g.open,false)
+ assert.equal(g.shots.length,0)
+})
+test('lever requires bracing, out and return with the rear hand',()=>{
+ const c=new LeverCycle()
+ const p=z=>({x:0,y:0,z})
+ assert.equal(c.sample(p(0),p(-.34),true),'grip')
+ assert.equal(c.sample(p(-.05),p(-.34),true),undefined)
+ assert.equal(c.sample(p(-.11),p(-.34),true),'out')
+ assert.equal(c.sample(p(-.01),p(-.34),true),'ready')
+ assert.equal(c.sample(p(-.11),p(-.34),true),'out')
+ assert.equal(c.sample(p(0),p(-.58),true),'slip')
+ assert.equal(c.origin,null)
+})
+test('duel waits for low hand, detects false start and times a valid draw',()=>{
+ const d=new Challenge(3,0,()=>.5)
+ d.tick(0,false)
+ assert.equal(d.phase,'lower')
+ d.tick(10,true)
+ assert.equal(d.tick(500,false),'False start')
+ d.tick(2110,true)
+ assert.equal(d.tick(4600,true),'bell')
+ assert.equal(d.shot(true,5123),'Won in 523 ms')
+ assert.equal(d.attempts,2)
+ assert.equal(d.hits,1)
+})
+test('Tin Rush streak resets and late shots do not count',()=>{
+ const t=new Challenge(2,0)
+ for(let i=0;i<3;i++)t.shot(true,i)
+ assert.equal(t.points,40)
+ t.shot(false,10)
+ assert.equal(t.streak,0)
+ t.shot(true,30001)
+ assert.ok(t.finished)
+ assert.equal(t.hits,3)
 })

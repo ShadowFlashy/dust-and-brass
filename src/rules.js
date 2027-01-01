@@ -1,12 +1,14 @@
 // All game rules are independent of Three.js, the headset and the clock.
 export const order = [2, 0, 3, 1, 4, 2]
-export const names = ['Revolver', 'Quick shot', 'Gatling']
-export const step = Math.PI / 3  // six shots per revolution
+export const names = ['Revolver', 'Quick shot', 'Gatling', 'Lever rifle','Gate revolver']
+export const step = Math.PI / 5  // ten shots per revolution
 
 export class Round {
   constructor(mode=0,free=false) {
     this.free=free
     this.open=false
+    this.ammo=12
+    this.magazine=true
     this.mode = mode
     this.shots = []
     this.score = this.hits = this.errors = 0
@@ -16,7 +18,15 @@ export class Round {
     this.previous = null
   }
   get done() { return !this.free && this.shots.length === order.length }
-  get manual() {return this.free && this.mode===0}
+  get needsStick(){ return this.mode===2 && this.free && (!this.magazine || this.ammo===0) }
+  changeStick(){
+    if(!this.free || this.mode!==2 || this.ammo===12)return false
+    this.magazine=!this.magazine
+    this.ammo=this.magazine?12:0
+    this.previous=null
+    return true
+  }
+  get manual() {return this.free && (this.mode===0 || this.mode===4)}
   get empty() {return this.manual && this.shots.length===6}
   openCylinder(){
     if(!this.manual || this.open || !this.shots.length) return false
@@ -27,8 +37,9 @@ export class Round {
   }
   load(){
     if(!this.open) return false
-    this.shots=[]
-    this.open=false
+    if(this.mode===4)this.shots.pop()
+    else this.shots=[]
+    this.open=this.shots.length>0
     return true
   }
   get target() { return order[this.shots.length] }
@@ -37,7 +48,7 @@ export class Round {
   // Pulling part way moves the model. A full pull locks it back.
   // A held stick must return near centre before it can cock again.
   thumb(amount,now) {
-    if(this.done || this.empty || this.open || this.mode !== 0) return false
+    if(this.done || this.empty || this.open || (this.mode!==0 && this.mode!==4)) return false
     if(amount < .2) this.latched = false
     if(this.cocked || this.latched) return false
     this.hammer = Math.min(1,Math.max(0,amount)/.72)
@@ -49,14 +60,15 @@ export class Round {
 
   // An edge (one press) comes from the input adapter. Radius 1 is the rim.
   pull(radius,now) {
-    if(this.done || this.empty || this.open) return
+    if(this.done || this.empty || this.open || this.needsStick) return
     this.start ??= now
-    if(this.mode === 0 && !this.cocked) {
+    if((this.mode===0 || this.mode===3 || this.mode===4) && !this.cocked) {
       this.errors++
       return 'dry'
     }
     this.cocked = false
     this.hammer = 0
+    if(this.free && this.mode===2)this.ammo--
     const points = radius <= .23 ? 15 : radius <= 1 ? 10 : 0
     if(points) this.hits++
     this.score += points
@@ -69,7 +81,7 @@ export class Round {
   // Use signed increments. Reversing must undo progress, so wiggling
   // near a single point cannot produce repeated shots.
   crank(angle,now,fire) {
-    if(this.done || this.mode !== 2) return
+    if(this.done || this.mode !== 2 || this.needsStick) return
     if(angle === null || this.previous === null) {
       this.previous = angle
       return
@@ -81,7 +93,7 @@ export class Round {
     this.turn += delta
     this.angle += delta
     if(Math.abs(this.turn)>.08) this.start ??= now
-    while(Math.abs(this.turn) >= step-1e-8 && !this.done) {
+    while(Math.abs(this.turn) >= step-1e-8 && !this.done && !this.needsStick) {
       this.turn -= Math.sign(this.turn)*step
       fire()
     }
